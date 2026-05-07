@@ -1,0 +1,347 @@
+{% extends "project/detail.html" %}
+{% block title %}图文带货 - {{ project.name }}{% endblock %}
+
+{% block pipeline_content %}
+<div class="row">
+    <!-- Left: Product Info + Copy -->
+    <div class="col-lg-5">
+        <!-- Product Info -->
+        <div class="card mb-3">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-box"></i> 商品信息</h5></div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label">商品名称 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="productName"
+                           value="{{ promo.product_name if promo else '' }}"
+                           placeholder="例如：XX品牌保湿面霜">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">商品描述</label>
+                    <textarea class="form-control" id="productDesc" rows="2"
+                              placeholder="描述商品的基本信息、规格、适用人群等...">{{ promo.product_desc if promo else '' }}</textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">核心卖点</label>
+                    <textarea class="form-control" id="sellingPoints" rows="2"
+                              placeholder="列出商品的核心卖点，每行一个...">{{ promo.selling_points if promo else '' }}</textarea>
+                </div>
+                <button class="btn btn-primary btn-sm" id="saveProductBtn">
+                    <i class="bi bi-check-lg"></i> 保存商品信息
+                </button>
+                <span id="saveStatus" class="text-success small ms-2 d-none">已保存</span>
+            </div>
+        </div>
+
+        <!-- AI Copy -->
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-megaphone"></i> 带货文案</h5>
+                <button class="btn btn-primary btn-sm" id="generateCopyBtn">
+                    <i class="bi bi-magic"></i> AI生成
+                </button>
+            </div>
+            <div class="card-body">
+                <div id="copySpinner" class="text-center d-none py-2">
+                    <div class="spinner-border spinner-border-sm text-primary"></div>
+                    <span class="ms-2">AI正在生成文案...</span>
+                </div>
+                <textarea class="form-control" id="promoCopy" rows="6"
+                          placeholder="AI生成的带货文案...">{{ promo.promo_copy if promo else '' }}</textarea>
+                <div class="mt-2">
+                    <label class="form-label small text-muted">AI图片提示词</label>
+                    <textarea class="form-control" id="imagePrompt" rows="2"
+                              placeholder="产品展示图英文提示词...">{{ promo.image_prompt if promo else '' }}</textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- Product Images -->
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-images"></i> 产品图片 <span class="badge bg-secondary ms-1" id="imgCount">{{ images|length }}</span></h5>
+                <div class="d-flex gap-1">
+                    <button class="btn btn-outline-primary btn-sm" id="uploadImageBtn">
+                        <i class="bi bi-upload"></i> 导入
+                    </button>
+                    <input type="file" id="imageFileInput" accept="image/*" class="d-none">
+                    <button class="btn btn-success btn-sm" id="generateImageBtn">
+                        <i class="bi bi-magic"></i> AI生成
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div id="imageSpinner" class="text-center d-none py-2">
+                    <div class="spinner-border spinner-border-sm text-primary"></div>
+                    <span class="ms-2" id="imageSpinnerText">处理中...</span>
+                </div>
+                <div id="imageGallery" class="row g-2">
+                    {% if images %}
+                    {% for img in images %}
+                    <div class="col-6" id="img-card-{{ img.id }}">
+                        <div class="card view-img-card h-100">
+                            <img src="{{ img.image_url }}" class="card-img-top" style="height:120px;object-fit:cover;" alt="产品图" loading="lazy">
+                            <div class="card-footer p-1 d-flex justify-content-between align-items-center">
+                                <small class="text-muted">{{ 'AI' if img.is_ai_generated else '导入' }}</small>
+                                <button class="btn btn-outline-danger btn-sm del-img-btn" data-id="{{ img.id }}" title="删除" style="font-size:10px;padding:2px 6px;">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="col-12"><div class="text-center py-3 text-muted small" id="emptyGalleryMsg">
+                        <i class="bi bi-image"></i> 点击"导入"或"AI生成"添加产品图</div></div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Script + Video -->
+    <div class="col-lg-7">
+        <!-- Script -->
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-film"></i> 带货脚本</h5>
+                <button class="btn btn-primary btn-sm" id="generateScriptBtn">
+                    <i class="bi bi-magic"></i> AI创作脚本
+                </button>
+            </div>
+            <div class="card-body">
+                <div id="scriptSpinner" class="text-center d-none py-2">
+                    <div class="spinner-border spinner-border-sm text-primary"></div>
+                    <span class="ms-2">AI正在创作带货脚本...</span>
+                </div>
+                <textarea class="form-control" id="promoScript" rows="10"
+                          placeholder="AI生成的带货短视频脚本（分场景，含台词和镜头描述）...">{{ promo.promo_script if promo else '' }}</textarea>
+                <div class="mt-2">
+                    <label class="form-label small text-muted">视频生成提示词（综合画面描述，用于AI视频生成）</label>
+                    <textarea class="form-control" id="videoPrompt" rows="2"
+                              placeholder="视频生成的英文画面提示词...">{{ promo.video_prompt if promo else '' }}</textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- Video Generation -->
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-play-btn"></i> 生成视频</h5>
+                <button class="btn btn-danger btn-sm" id="generateVideoBtn">
+                    <i class="bi bi-play-fill"></i> 生成带货视频
+                </button>
+            </div>
+            <div class="card-body">
+                <div id="videoSpinner" class="text-center d-none py-2">
+                    <div class="spinner-border spinner-border-sm text-danger"></div>
+                    <span class="ms-2">正在提交视频生成任务...</span>
+                </div>
+                <div id="videoList">
+                    {% if videos %}
+                    {% for v in videos %}
+                    <div class="d-flex align-items-center gap-2 mb-2 p-2 border rounded" id="video-row-{{ v.id }}">
+                        <span class="badge {% if v.status == 'completed' %}bg-success{% elif v.status == 'failed' %}bg-danger{% elif v.status == 'processing' %}bg-info{% else %}bg-secondary{% endif %}">
+                            {% if v.status == 'completed' %}已完成{% elif v.status == 'failed' %}失败{% elif v.status == 'processing' %}处理中{% else %}{{ v.status }}{% endif %}
+                        </span>
+                        {% if v.status == 'completed' and v.video_url and not v.video_url.startswith('task_') %}
+                        <video src="{{ v.video_url }}" controls class="flex-fill" style="max-height:200px;"></video>
+                        {% elif v.status == 'processing' %}
+                        <span class="small text-muted flex-fill">视频生成中... <button class="btn btn-outline-secondary btn-sm check-status-btn" data-id="{{ v.id }}">刷新</button></span>
+                        {% endif %}
+                        <button class="btn btn-outline-danger btn-sm del-video-btn" data-id="{{ v.id }}" title="删除"><i class="bi bi-trash"></i></button>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-3 text-muted small">
+                        <i class="bi bi-play-btn"></i> 点击"生成带货视频"基于脚本创建视频
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    const projectId = {{ project.id }};
+    const imgCount = document.getElementById('imgCount');
+    const gallery = document.getElementById('imageGallery');
+    const emptyMsg = document.getElementById('emptyGalleryMsg');
+
+    function updateImgCount() {
+        const count = gallery.querySelectorAll('.view-img-card').length;
+        imgCount.textContent = count;
+        if (count === 0 && !document.getElementById('emptyGalleryMsg')) {
+            gallery.innerHTML = '<div class="col-12"><div class="text-center py-3 text-muted small" id="emptyGalleryMsg"><i class="bi bi-image"></i> 点击"导入"或"AI生成"添加产品图</div></div>';
+        }
+    }
+
+    function addImageCard(id, url, isAi) {
+        const oldEmpty = document.getElementById('emptyGalleryMsg');
+        if (oldEmpty) oldEmpty.closest('.col-12').remove();
+        const col = document.createElement('div');
+        col.className = 'col-6';
+        col.id = 'img-card-' + id;
+        col.innerHTML = `<div class="card view-img-card h-100"><img src="${url}" class="card-img-top" style="height:120px;object-fit:cover;" alt="产品图" loading="lazy"><div class="card-footer p-1 d-flex justify-content-between align-items-center"><small class="text-muted">${isAi ? 'AI' : '导入'}</small><button class="btn btn-outline-danger btn-sm del-img-btn" data-id="${id}" title="删除" style="font-size:10px;padding:2px 6px;"><i class="bi bi-trash"></i></button></div></div>`;
+        gallery.insertBefore(col, gallery.firstChild);
+        updateImgCount();
+        bindDelBtn(col.querySelector('.del-img-btn'));
+    }
+
+    function bindDelBtn(btn) {
+        btn.addEventListener('click', async function() {
+            if (!confirm('确定删除此图片？')) return;
+            const id = this.dataset.id;
+            await fetch(`/projects/${projectId}/promo/delete-image/${id}`, {method: 'POST'});
+            const card = document.getElementById('img-card-' + id);
+            if (card) card.remove();
+            updateImgCount();
+        });
+    }
+    document.querySelectorAll('.del-img-btn').forEach(bindDelBtn);
+
+    // Save
+    document.getElementById('saveProductBtn').addEventListener('click', async function() {
+        const btn = this; const origHtml = btn.innerHTML;
+        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 保存中...';
+        try {
+            await fetch(`/projects/${projectId}/promo/save`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    product_name: document.getElementById('productName').value,
+                    product_desc: document.getElementById('productDesc').value,
+                    selling_points: document.getElementById('sellingPoints').value,
+                    promo_copy: document.getElementById('promoCopy').value,
+                    promo_script: document.getElementById('promoScript').value,
+                    image_prompt: document.getElementById('imagePrompt').value,
+                    video_prompt: document.getElementById('videoPrompt').value,
+                })
+            });
+            const s = document.getElementById('saveStatus'); s.classList.remove('d-none');
+            setTimeout(() => s.classList.add('d-none'), 2000);
+        } catch (e) {} finally {
+            btn.disabled = false; btn.innerHTML = origHtml;
+        }
+    });
+
+    // Generate copy
+    document.getElementById('generateCopyBtn').addEventListener('click', async function() {
+        const btn = this; const spinner = document.getElementById('copySpinner');
+        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 生成中...';
+        spinner.classList.remove('d-none');
+        try {
+            const resp = await fetch(`/projects/${projectId}/promo/generate-copy`, {method: 'POST', headers: {'Content-Type': 'application/json'}});
+            const data = await resp.json();
+            if (data.success) {
+                document.getElementById('promoCopy').value = data.promo_copy || '';
+                document.getElementById('imagePrompt').value = data.image_prompt || '';
+            } else { alert(data.message); }
+        } catch (e) { alert('网络错误。'); } finally {
+            spinner.classList.add('d-none'); btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-magic"></i> AI生成';
+        }
+    });
+
+    // Generate script
+    document.getElementById('generateScriptBtn').addEventListener('click', async function() {
+        const btn = this; const spinner = document.getElementById('scriptSpinner');
+        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 创作中...';
+        spinner.classList.remove('d-none');
+        try {
+            const resp = await fetch(`/projects/${projectId}/promo/generate-script`, {method: 'POST', headers: {'Content-Type': 'application/json'}});
+            const data = await resp.json();
+            if (data.success) {
+                document.getElementById('promoScript').value = data.promo_script || '';
+            } else { alert(data.message); }
+        } catch (e) { alert('网络错误。'); } finally {
+            spinner.classList.add('d-none'); btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-magic"></i> AI创作脚本';
+        }
+    });
+
+    // Generate AI image
+    document.getElementById('generateImageBtn').addEventListener('click', async function() {
+        const btn = this; const spinner = document.getElementById('imageSpinner');
+        const st = document.getElementById('imageSpinnerText');
+        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 生成中...';
+        spinner.classList.remove('d-none'); st.textContent = 'AI正在生成产品展示图...';
+        try {
+            const resp = await fetch(`/projects/${projectId}/promo/generate-image`, {method: 'POST', headers: {'Content-Type': 'application/json'}});
+            const data = await resp.json();
+            if (data.success) { addImageCard(data.img_id, data.image_url, true); }
+            else { alert(data.message); }
+        } catch (e) { alert('网络错误。'); } finally {
+            spinner.classList.add('d-none'); btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-magic"></i> AI生成';
+        }
+    });
+
+    // Upload image
+    const fileInput = document.getElementById('imageFileInput');
+    document.getElementById('uploadImageBtn').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async function() {
+        const file = this.files[0]; if (!file) return;
+        const btn = document.getElementById('uploadImageBtn'); const spinner = document.getElementById('imageSpinner');
+        const st = document.getElementById('imageSpinnerText'); const origHtml = btn.innerHTML;
+        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 上传中...';
+        spinner.classList.remove('d-none'); st.textContent = '正在上传图片...';
+        const formData = new FormData(); formData.append('file', file);
+        try {
+            const resp = await fetch(`/projects/${projectId}/promo/upload-image`, {method: 'POST', body: formData});
+            const data = await resp.json();
+            if (data.success) { addImageCard(data.img_id, data.image_url, false); }
+            else { alert(data.message); }
+        } catch (e) { alert('上传失败。'); } finally {
+            spinner.classList.add('d-none'); btn.disabled = false; btn.innerHTML = origHtml; fileInput.value = '';
+        }
+    });
+
+    // Generate video
+    document.getElementById('generateVideoBtn').addEventListener('click', async function() {
+        const btn = this; const spinner = document.getElementById('videoSpinner');
+        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 提交中...';
+        spinner.classList.remove('d-none');
+        try {
+            const resp = await fetch(`/projects/${projectId}/promo/generate-video`, {method: 'POST', headers: {'Content-Type': 'application/json'}});
+            const data = await resp.json();
+            if (data.success) {
+                location.reload();
+            } else { alert(data.message); }
+        } catch (e) { alert('网络错误。'); } finally {
+            spinner.classList.add('d-none'); btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-play-fill"></i> 生成带货视频';
+        }
+    });
+
+    // Delete video
+    document.querySelectorAll('.del-video-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            if (!confirm('确定删除此视频？')) return;
+            const id = this.dataset.id;
+            await fetch(`/projects/${projectId}/promo/video/${id}/delete`, {method: 'POST'});
+            const row = document.getElementById('video-row-' + id);
+            if (row) row.remove();
+        });
+    });
+
+    // Check video status
+    document.querySelectorAll('.check-status-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const id = this.dataset.id;
+            this.disabled = true; this.textContent = '查询中...';
+            try {
+                const resp = await fetch(`/projects/${projectId}/promo/video/${id}/status`);
+                const data = await resp.json();
+                if (data.status === 'completed') { location.reload(); }
+                else { alert('状态：' + data.status); }
+            } catch (e) {} finally {
+                this.disabled = false; this.textContent = '刷新';
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

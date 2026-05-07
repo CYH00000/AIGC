@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} - 项目详情{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('main.dashboard') }}">工作台</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('project.list_projects') }}">项目列表</a></li>
+            <li class="breadcrumb-item active">{{ project.name }}</li>
+        </ol>
+    </nav>
+
+    <h2>{{ project.name }}</h2>
+    <p class="text-muted">{{ project.description }}</p>
+
+    <div class="row mt-4">
+        <div class="col-md-12">
+            {% set type_cfg = project_types_config.get(project.project_type, project_types_config.comic_drama) %}
+            <div class="pipeline-nav">
+                {% for step_key, step_label, step_route in type_cfg.pipeline %}
+                <a href="{{ url_for(step_route, project_id=project.id) }}"
+                   class="pipeline-step {% if active_step == step_key %}active{% endif %}">
+                    <span class="step-number">{{ loop.index }}</span>
+                    <span class="step-label">{{ step_label }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <hr>
+
+    {% block pipeline_content %}{% endblock %}
+</div>
+{% endblock %}

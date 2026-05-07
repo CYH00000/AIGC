@@ -1,0 +1,41 @@
+# Environment - contains API keys, DO NOT commit
+.env
+
+# Database
+*.db
+
+# Uploaded files
+uploads/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flask
+instance/
+
+# Temporary files
+*.tmp
+*.log

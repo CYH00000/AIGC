@@ -1,0 +1,417 @@
+{% extends "project/detail.html" %}
+{% block title %}配图小说 - {{ project.name }}{% endblock %}
+
+{% block pipeline_content %}
+<div class="row mt-2">
+    <!-- Left Panel: Story -->
+    <div class="col-md-5">
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong><i class="bi bi-journal-text"></i> 故事内容</strong>
+                <button class="btn btn-primary btn-sm" id="generateStoryBtn">
+                    <i class="bi bi-magic"></i> AI生成故事
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label small">故事主题 / 梗概</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control form-control-sm" id="storyTopic"
+                               placeholder="描述你想要的故事主题..."
+                               value="{{ script.generated_prompt if script else project.description }}">
+                        <button class="btn btn-outline-secondary btn-sm" type="button" id="regenerateStoryBtn"
+                                title="重新生成">
+                            <i class="bi bi-arrow-repeat"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small">标题</label>
+                    <input type="text" class="form-control form-control-sm" id="storyTitle"
+                           value="{{ script.title if script else '' }}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small">故事正文 <span class="text-muted">（段落间用空行分隔，每段配一张图）</span></label>
+                    <textarea class="form-control" id="storyContent" rows="18"
+                              placeholder="在此编写或AI生成故事...&#10;&#10;每个段落用空行分隔，一段配一张图。">{{ script.content if script else '' }}</textarea>
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-primary btn-sm" id="saveStoryBtn">
+                        <i class="bi bi-check-lg"></i> 保存故事
+                    </button>
+                    <button class="btn btn-success btn-sm" id="generateIllustrationsBtn">
+                        <i class="bi bi-image"></i> 生成配图
+                    </button>
+                </div>
+                <div id="storyAlert" class="alert d-none mt-2 mb-0 small"></div>
+            </div>
+        </div>
+
+        <!-- Generation Spinner -->
+        <div id="genSpinner" class="text-center d-none mb-3">
+            <div class="spinner-border text-primary"></div>
+            <p class="mt-2 text-muted small" id="genSpinnerText">AI正在创作故事...</p>
+        </div>
+    </div>
+
+    <!-- Right Panel: Illustrated Result -->
+    <div class="col-md-7">
+        <!-- Video Generation Card -->
+        <div class="card mb-3" id="videoCard">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong><i class="bi bi-camera-video"></i> 推文视频</strong>
+            </div>
+            <div class="card-body py-2">
+                {% if project.status == 'video_generating' %}
+                <div class="text-center py-3">
+                    <div class="spinner-border text-primary mb-2"></div>
+                    <p class="text-muted small mb-1">视频生成中，请稍候…</p>
+                    <p class="text-muted small mb-0">正在为每段故事配音并合成视频（约1-3分钟）</p>
+                    <p class="text-muted small mt-2" id="countdownHint">页面将自动刷新检查进度</p>
+                </div>
+                {% else %}
+                <div class="d-flex gap-2 align-items-center flex-wrap mb-2">
+                    {% if project.merged_video_url %}
+                    <button class="btn btn-danger btn-sm" id="generateVideoBtn" style="display:none;">
+                        <i class="bi bi-play-circle"></i> 生成推文视频
+                    </button>
+                    <button class="btn btn-outline-warning btn-sm" id="regenerateVideoBtn">
+                        <i class="bi bi-arrow-repeat"></i> 重新生成视频
+                    </button>
+                    {% else %}
+                    <button class="btn btn-danger btn-sm" id="generateVideoBtn">
+                        <i class="bi bi-play-circle"></i> 生成推文视频
+                    </button>
+                    <button class="btn btn-outline-warning btn-sm" id="regenerateVideoBtn" style="display:none;">
+                        <i class="bi bi-arrow-repeat"></i> 重新生成视频
+                    </button>
+                    {% endif %}
+                    <select class="form-select form-select-sm" style="width:auto;" id="voiceSelect">
+                        <option value="female">女声（温柔自然）</option>
+                        <option value="male">男声（深沉叙事）</option>
+                    </select>
+                </div>
+                {% if project.merged_video_url %}
+                <video controls style="max-width:100%; max-height:200px;" class="rounded mb-2">
+                    <source src="{{ project.merged_video_url }}" type="video/mp4">
+                </video>
+                <a href="{{ project.merged_video_url }}" download class="btn btn-success btn-sm mb-2">
+                    <i class="bi bi-download"></i> 下载视频
+                </a>
+                {% endif %}
+                <div id="videoGenStatus" class="d-none mt-1">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="spinner-border spinner-border-sm text-primary"></span>
+                        <small class="text-muted" id="videoGenText">正在生成配音和视频...</small>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong><i class="bi bi-book"></i> 图文预览</strong>
+                {% if segments %}
+                <span class="badge bg-success">{{ segments|length }} 段图文</span>
+                {% endif %}
+            </div>
+            <div class="card-body" id="previewPanel">
+                {% if segments %}
+                <div class="illustrated-novel">
+                    {% for seg in segments %}
+                    <div class="novel-segment mb-4" id="seg-{{ seg.id }}">
+                        {% if seg.image_url %}
+                        <div class="segment-image mb-2 text-center position-relative">
+                            <img src="{{ seg.image_url }}" class="img-fluid rounded" alt="段落{{ seg.segment_number }}配图"
+                                 style="max-height: 360px;" loading="lazy">
+                            <button class="btn btn-outline-warning btn-sm position-absolute top-0 end-0 m-1 regenerate-img-btn"
+                                    data-sid="{{ seg.id }}" title="重新生成此图">
+                                <i class="bi bi-arrow-repeat"></i>
+                            </button>
+                        </div>
+                        {% else %}
+                        <div class="segment-image-placeholder mb-2 text-center bg-light rounded py-5 position-relative">
+                            <i class="bi bi-image text-muted display-4"></i>
+                            <p class="text-muted small mb-0">图片生成中...</p>
+                            <button class="btn btn-outline-warning btn-sm position-absolute top-0 end-0 m-1 regenerate-img-btn"
+                                    data-sid="{{ seg.id }}" title="重新生成">
+                                <i class="bi bi-arrow-repeat"></i>
+                            </button>
+                        </div>
+                        {% endif %}
+                        <div class="segment-text">
+                            <span class="segment-number badge bg-secondary me-2">{{ seg.segment_number }}</span>
+                            <span>{{ seg.content }}</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-5 text-muted" id="emptyPreview">
+                    <i class="bi bi-book display-3"></i>
+                    <p class="mt-3">先编写/生成故事，然后点击"生成配图"</p>
+                </div>
+                {% endif %}
+
+                <!-- Rendered preview after generation (JS will fill) -->
+                <div id="renderedPreview" class="d-none"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal for viewing full image -->
+<div class="modal fade" id="imageModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">段落配图</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="fullImage" src="" style="max-width:100%; max-height:75vh;" alt="配图">
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    const projectId = {{ project.id }};
+
+    // Select the story content textarea when clicking "AI generate story"
+    document.getElementById('generateStoryBtn').addEventListener('click', () => {
+        generateStory();
+    });
+    document.getElementById('regenerateStoryBtn').addEventListener('click', () => {
+        if (confirm('确定重新生成故事？当前内容将被覆盖。')) {
+            generateStory();
+        }
+    });
+
+    async function generateStory() {
+        const topic = document.getElementById('storyTopic').value.trim() || '{{ project.description|e }}' || '{{ project.name|e }}';
+        const spinner = document.getElementById('genSpinner');
+        const genBtn = document.getElementById('generateStoryBtn');
+        const regenBtn = document.getElementById('regenerateStoryBtn');
+
+        spinner.classList.remove('d-none');
+        genBtn.disabled = true;
+        if (regenBtn) regenBtn.disabled = true;
+        hideAlert('storyAlert');
+
+        try {
+            const resp = await fetch(`/projects/${projectId}/novel/generate-story`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({topic: topic})
+            });
+            const data = await resp.json();
+            if (data.success) {
+                document.getElementById('storyTitle').value = data.title || '';
+                document.getElementById('storyContent').value = data.content || '';
+                showAlert('storyAlert', '故事生成成功！共 ' + data.paragraph_count + ' 个段落。', 'success');
+            } else {
+                showAlert('storyAlert', data.message, 'danger');
+            }
+        } catch (e) {
+            showAlert('storyAlert', '网络错误，请重试。', 'danger');
+        } finally {
+            spinner.classList.add('d-none');
+            genBtn.disabled = false;
+            if (regenBtn) regenBtn.disabled = false;
+        }
+    }
+
+    // Save story
+    document.getElementById('saveStoryBtn').addEventListener('click', async () => {
+        const title = document.getElementById('storyTitle').value.trim();
+        const content = document.getElementById('storyContent').value.trim();
+        if (!content) {
+            showAlert('storyAlert', '请先编写或生成故事内容。', 'warning');
+            return;
+        }
+        const btn = document.getElementById('saveStoryBtn');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 保存中...';
+
+        try {
+            const resp = await fetch(`/projects/${projectId}/novel/save-story`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({title, content})
+            });
+            const data = await resp.json();
+            if (data.success) {
+                showAlert('storyAlert', '故事已保存（共 ' + data.paragraph_count + ' 个段落）。', 'success');
+            } else {
+                showAlert('storyAlert', data.message, 'danger');
+            }
+        } catch (e) {
+            showAlert('storyAlert', '保存失败。', 'danger');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    });
+
+    // Generate illustrations
+    document.getElementById('generateIllustrationsBtn').addEventListener('click', async () => {
+        const content = document.getElementById('storyContent').value.trim();
+        if (!content) {
+            showAlert('storyAlert', '请先编写或生成故事内容。', 'warning');
+            return;
+        }
+
+        const btn = document.getElementById('generateIllustrationsBtn');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 生成配图中...';
+
+        try {
+            const resp = await fetch(`/projects/${projectId}/novel/generate-illustrations`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+            });
+            const data = await resp.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                showAlert('storyAlert', data.message, 'danger');
+                btn.disabled = false;
+                btn.innerHTML = orig;
+            }
+        } catch (e) {
+            showAlert('storyAlert', '生成失败，请重试。', 'danger');
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    });
+
+    // Regenerate single image
+    document.querySelectorAll('.regenerate-img-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const sid = parseInt(this.dataset.sid);
+            const orig = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+            try {
+                const resp = await fetch(`/projects/${projectId}/novel/${sid}/regenerate-image`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                });
+                const data = await resp.json();
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert(data.message);
+                    this.disabled = false;
+                    this.innerHTML = orig;
+                }
+            } catch (e) {
+                alert('网络错误。');
+                this.disabled = false;
+                this.innerHTML = orig;
+            }
+        });
+    });
+
+    // Click image to view full size
+    document.querySelectorAll('.segment-image img').forEach(img => {
+        img.addEventListener('click', function() {
+            document.getElementById('fullImage').src = this.src;
+            new bootstrap.Modal(document.getElementById('imageModal')).show();
+        });
+    });
+
+    // Generate or regenerate video (unified handler)
+    async function doGenerateVideo(clickedBtn) {
+        const voiceSelect = document.getElementById('voiceSelect');
+        const voice = voiceSelect ? voiceSelect.value : 'female';
+        const statusDiv = document.getElementById('videoGenStatus');
+        const statusText = document.getElementById('videoGenText');
+        const genBtn = document.getElementById('generateVideoBtn');
+        const regenBtn = document.getElementById('regenerateVideoBtn');
+
+        // Disable both buttons
+        if (genBtn) genBtn.disabled = true;
+        if (regenBtn) regenBtn.disabled = true;
+        statusDiv.classList.remove('d-none');
+        statusText.textContent = '正在为每段故事生成配音和视频（约需1-3分钟）...';
+
+        try {
+            const resp = await fetch(`/projects/${projectId}/novel/generate-video`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({voice: voice})
+            });
+            const data = await resp.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert(data.message);
+                if (genBtn) { genBtn.disabled = false; }
+                if (regenBtn) { regenBtn.disabled = false; }
+                statusDiv.classList.add('d-none');
+            }
+        } catch (e) {
+            alert('视频生成失败，请重试。');
+            if (genBtn) { genBtn.disabled = false; }
+            if (regenBtn) { regenBtn.disabled = false; }
+            statusDiv.classList.add('d-none');
+        }
+    }
+
+    const genVideoBtn = document.getElementById('generateVideoBtn');
+    if (genVideoBtn) {
+        genVideoBtn.addEventListener('click', () => doGenerateVideo(genVideoBtn));
+    }
+
+    const regenVideoBtn = document.getElementById('regenerateVideoBtn');
+    if (regenVideoBtn) {
+        regenVideoBtn.addEventListener('click', () => {
+            if (!confirm('确定重新生成推文视频吗？将使用当前所有配图重新合成。')) {
+                return;
+            }
+            doGenerateVideo(regenVideoBtn);
+        });
+    }
+
+    function showAlert(id, msg, type) {
+        const el = document.getElementById(id);
+        el.textContent = msg;
+        el.className = 'alert alert-' + type + ' mt-2 mb-0 small';
+        el.classList.remove('d-none');
+        el.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+        setTimeout(() => el.classList.add('d-none'), 8000);
+    }
+
+    function hideAlert(id) {
+        const el = document.getElementById(id);
+        el.classList.add('d-none');
+    }
+
+    // Auto-refresh when video is being generated
+    {% if project.status == 'video_generating' %}
+    (function pollVideoStatus() {
+        const hint = document.getElementById('countdownHint');
+        let countdown = 8;
+        const timer = setInterval(() => {
+            countdown--;
+            if (countdown <= 0) {
+                clearInterval(timer);
+                location.reload();
+            } else if (hint) {
+                hint.textContent = `页面将在 ${countdown} 秒后自动刷新检查进度`;
+            }
+        }, 1000);
+    })();
+    {% endif %}
+})();
+</script>
+{% endblock %}

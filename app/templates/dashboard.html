@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}工作台 - AIGC 视频生成平台{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="bi bi-speedometer2"></i> 工作台</h2>
+        <a href="{{ url_for('project.create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-lg"></i> 新建项目
+        </a>
+    </div>
+
+    {% if projects %}
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        {% for project in projects %}
+        {% set type_cfg = project_types_config.get(project.project_type, project_types_config.comic_drama) %}
+        <div class="col">
+            <div class="card project-card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">{{ project.name }}</h5>
+                    <p class="card-text text-muted small">
+                        {{ project.description[:80] if project.description else '暂无描述' }}
+                    </p>
+                    <div class="d-flex gap-1 align-items-center">
+                        <span class="badge {{ type_cfg.badge }}"><i class="bi {{ type_cfg.icon }}"></i> {{ type_cfg.label }}</span>
+                        <span class="badge status-{{ project.status }}">{{ status_label(project.status) }}</span>
+                    </div>
+                </div>
+                <div class="card-footer bg-transparent border-top-0 d-flex gap-2">
+                    <a href="{{ url_for(type_cfg.entry_route, project_id=project.id) }}"
+                       class="btn btn-outline-primary btn-sm flex-fill">
+                        <i class="bi bi-pencil-square"></i> 编辑
+                    </a>
+                    <form method="POST" action="{{ url_for('project.delete', project_id=project.id) }}"
+                          onsubmit="return confirm('确定要删除该项目吗？此操作不可撤销。');" class="flex-fill">
+                        <button class="btn btn-outline-danger btn-sm w-100">
+                            <i class="bi bi-trash"></i> 删除
+                        </button>
+                    </form>
+                </div>
+                <div class="card-footer text-muted small">
+                    更新于 {{ project.updated_at.strftime('%Y-%m-%d %H:%M') }}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center py-5">
+        <i class="bi bi-inbox display-1 text-muted"></i>
+        <h4 class="text-muted mt-3">还没有项目</h4>
+        <p class="text-muted">创建你的第一个AIGC项目</p>
+        <a href="{{ url_for('project.create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-lg"></i> 新建项目
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

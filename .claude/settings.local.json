@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c ' *)",
+      "Bash(python run.py)",
+      "Bash(curl *)",
+      "WebSearch",
+      "Bash(pip list *)",
+      "Bash(where ffmpeg *)",
+      "Bash(ffmpeg -version)",
+      "Bash(ffmpeg -encoders)",
+      "Bash(pip install *)",
+      "Bash(python -c \"from app import create_app; app = create_app\\(\\); print\\('OK'\\)\")",
+      "Bash(python -c \"from app.models.project import Character, CharacterImage; print\\('Models OK'\\); print\\('CharacterImage columns:', [c.name for c in CharacterImage.__table__.columns]\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\('app/routes/character.py'\\).read\\(\\)\\); print\\('character.py syntax OK'\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\('app/routes/character.py', encoding='utf-8'\\).read\\(\\)\\); print\\('character.py syntax OK'\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\('app/__init__.py', encoding='utf-8'\\).read\\(\\)\\); print\\('__init__.py syntax OK'\\)\")",
+      "Bash(python -c \"from app import create_app; app = create_app\\(\\); print\\('App created successfully'\\)\")",
+      "Bash(python -c \"from app import create_app; app = create_app\\(\\); storyboard_rules = [r for r in app.url_map.iter_rules\\(\\) if 'storyboard' in r.rule]; [print\\(r.rule, '->', r.endpoint, r.methods\\) for r in sorted\\(storyboard_rules, key=lambda x: x.rule\\)]\")",
+      "Bash(python -c \"from app.project_types import PROJECT_TYPES; p = PROJECT_TYPES['comic_drama']; print\\('Pipeline steps:', [\\(s[0], s[1]\\) for s in p['pipeline']]\\); print\\('Desc:', p['desc']\\)\")",
+      "Bash(python -c \"from app import create_app; app = create_app\\(\\); print\\('App OK'\\)\")",
+      "Bash(git init *)",
+      "Bash(git add *)"
+    ]
+  }
+}

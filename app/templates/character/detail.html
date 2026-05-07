@@ -1,0 +1,843 @@
+{% extends "project/detail.html" %}
+{% block title %}角色设计 - {{ project.name }}{% endblock %}
+
+{% block pipeline_content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4><i class="bi bi-people"></i> 角色设计</h4>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addCharModal">
+            <i class="bi bi-plus-circle"></i> 手动添加
+        </button>
+        <button class="btn btn-primary btn-sm" id="generateCharsBtn" data-bs-toggle="modal" data-bs-target="#generateCharModal">
+            <i class="bi bi-magic"></i> AI生成角色
+        </button>
+    </div>
+</div>
+
+<div class="accordion" id="charAccordion">
+    {% for char in characters %}
+    {% set char_images = char.images.all() %}
+    <div class="card mb-2 character-folder" id="char-folder-{{ char.id }}">
+        <div class="card-header d-flex justify-content-between align-items-center" role="button"
+             data-bs-toggle="collapse" data-bs-target="#char-{{ char.id }}"
+             aria-expanded="{{ 'true' if loop.first else 'false' }}">
+            <strong>
+                <i class="bi bi-chevron-right char-chevron" id="chevron-{{ char.id }}"
+                   style="transform: {{ 'rotate(90deg)' if loop.first else 'rotate(0deg)' }}"></i>
+                {{ char.name }}
+            </strong>
+            <span class="badge bg-secondary ms-2 char-img-count" id="badge-{{ char.id }}">
+                {{ char_images|length }} 张图片
+            </span>
+        </div>
+        <div class="collapse {{ 'show' if loop.first else '' }}" id="char-{{ char.id }}" data-bs-parent="#charAccordion">
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong>性格：</strong><span class="char-desc" data-id="{{ char.id }}">{{ char.description or '无' }}</span>
+                </div>
+                <div class="mb-3">
+                    <strong>外貌提示词：</strong>
+                    <code class="small char-appearance" data-id="{{ char.id }}">{{ char.appearance[:120] if char.appearance else '无' }}</code>
+                </div>
+
+                <!-- View Images Grid -->
+                <div class="row g-2">
+                    {% for img in char_images %}
+                    <div class="col-6 col-md-4 col-lg-2 mb-2" id="char-img-{{ img.id }}">
+                        <div class="card h-100 view-img-card">
+                            {% if img.image_url and not img.image_url.startswith('/uploads/') %}
+                            <img src="{{ img.image_url }}" class="card-img-top"
+                                 alt="{{ char.name }} - {{ VIEW_TYPE_LABELS.get(img.view_type, img.view_type) }}"
+                                 style="object-fit:cover; height:180px; width:100%; cursor:pointer;"
+                                 onclick="showImagePreview('{{ img.image_url }}', '{{ char.name }} - {{ VIEW_TYPE_LABELS.get(img.view_type, img.view_type) }}')">
+                            {% else %}
+                            <div class="text-center text-muted py-4" style="height:180px;">
+                                <i class="bi bi-person-square display-6"></i>
+                                <p class="small mt-2">暂无图片</p>
+                            </div>
+                            {% endif %}
+                            <div class="card-body py-1 px-2">
+                                <p class="card-text text-center small mb-0">{{ VIEW_TYPE_LABELS.get(img.view_type, img.view_type) }}</p>
+                            </div>
+                            <div class="card-footer py-1 px-2 d-flex justify-content-center">
+                                <button class="btn btn-outline-info btn-sm regen-view-btn"
+                                        data-char-id="{{ char.id }}" data-img-id="{{ img.id }}"
+                                        data-view-type="{{ img.view_type }}"
+                                        title="重绘 {{ VIEW_TYPE_LABELS.get(img.view_type, img.view_type) }}">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+
+                    {% if not char_images and char.image_url %}
+                    <!-- Legacy fallback: comma-separated images -->
+                    {% set legacy_urls = char.image_url.split(',') %}
+                    {% for url in legacy_urls %}
+                    {% set url_clean = url.strip() %}
+                    {% if url_clean and not url_clean.startswith('/uploads/') %}
+                    <div class="col-6 col-md-4 col-lg-2 mb-2">
+                        <div class="card h-100 view-img-card">
+                            <img src="{{ url_clean }}" class="card-img-top" alt="{{ char.name }}"
+                                 style="object-fit:cover; height:180px; width:100%; cursor:pointer;"
+                                 onclick="showImagePreview('{{ url_clean }}', '{{ char.name }}')">
+                            <div class="card-body py-1 px-2">
+                                <p class="card-text text-center small mb-0">图片 {{ loop.index }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                    {% endif %}
+                </div>
+
+                <!-- Action buttons -->
+                <div class="mt-3 d-flex gap-2">
+                    <button class="btn btn-outline-secondary btn-sm edit-char-btn" data-id="{{ char.id }}"
+                            data-name="{{ char.name }}" data-desc="{{ char.description }}"
+                            data-appearance="{{ char.appearance }}"
+                            data-bs-toggle="modal" data-bs-target="#editCharModal">
+                        <i class="bi bi-pencil"></i> 编辑
+                    </button>
+                    <button class="btn btn-outline-danger btn-sm del-char-btn" data-id="{{ char.id }}"
+                            data-name="{{ char.name }}">
+                        <i class="bi bi-trash"></i> 删除
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% if not characters %}
+    <div class="text-center py-4 text-muted">
+        <i class="bi bi-people display-3"></i>
+        <p>暂无角色，点击"AI生成角色"基于剧本自动创建。</p>
+    </div>
+    {% endif %}
+</div>
+
+<hr class="my-4">
+
+<!-- Backgrounds Section -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4><i class="bi bi-image"></i> 场景背景</h4>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addBgModal">
+            <i class="bi bi-plus-circle"></i> 手动添加
+        </button>
+        <button class="btn btn-primary btn-sm" id="generateBgsBtn" data-bs-toggle="modal" data-bs-target="#generateBgModal">
+            <i class="bi bi-magic"></i> AI生成场景
+        </button>
+    </div>
+</div>
+
+<div class="row" id="backgroundList">
+    {% for bg in backgrounds %}
+    {% set bg_images = bg.image_url.split(',') if bg.image_url else [] %}
+    {% set bg_images = bg_images | select('ne', '') | list %}
+    <div class="col-md-4 col-lg-3 mb-3" id="bg-card-{{ bg.id }}">
+        <div class="card character-card">
+            <div class="char-image-placeholder position-relative" style="height:180px;">
+                {% if bg_images %}
+                <img src="{{ bg_images[0] }}" class="card-img-top bg-main-img" alt="{{ bg.name }}"
+                     data-bg-id="{{ bg.id }}" data-img-index="0"
+                     data-all-urls="{{ bg.image_url }}"
+                     style="object-fit:cover; height:180px; width:100%; cursor:pointer;"
+                     onclick="showImagePreview('{{ bg_images[0] }}', '{{ bg.name }}')">
+                {% if bg_images|length > 1 %}
+                <button class="btn btn-dark btn-sm position-absolute top-50 start-0 translate-middle-y bg-prev-btn"
+                        data-bg-id="{{ bg.id }}" style="opacity:0.7; border-radius:0 4px 4px 0;">
+                    <i class="bi bi-chevron-left"></i>
+                </button>
+                <button class="btn btn-dark btn-sm position-absolute top-50 end-0 translate-middle-y bg-next-btn"
+                        data-bg-id="{{ bg.id }}" style="opacity:0.7; border-radius:4px 0 0 4px;">
+                    <i class="bi bi-chevron-right"></i>
+                </button>
+                <span class="position-absolute bottom-0 end-0 badge bg-dark m-1 bg-img-count"
+                      style="font-size:10px;">1/{{ bg_images|length }}</span>
+                {% endif %}
+                {% else %}
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-image display-1"></i>
+                </div>
+                {% endif %}
+            </div>
+            <div class="card-body py-2">
+                <h6 class="card-title mb-1">{{ bg.name }}</h6>
+                <p class="card-text small text-muted mb-0">{{ bg.description[:60] }}</p>
+            </div>
+            <div class="card-footer d-flex gap-1 py-1">
+                <button class="btn btn-outline-secondary btn-sm edit-bg-btn" data-id="{{ bg.id }}"
+                        data-name="{{ bg.name }}" data-desc="{{ bg.description }}"
+                        data-prompt="{{ bg.image_prompt }}" data-image-url="{{ bg.image_url }}"
+                        data-bs-toggle="modal" data-bs-target="#editBgModal">
+                    <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn btn-outline-info btn-sm regen-bg-img-btn" data-id="{{ bg.id }}">
+                    <i class="bi bi-arrow-repeat"></i>
+                </button>
+                <button class="btn btn-outline-danger btn-sm del-bg-btn" data-id="{{ bg.id }}">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% if not backgrounds %}
+    <div class="col-12 text-center py-3 text-muted">
+        <i class="bi bi-image display-4"></i>
+        <p>暂无场景背景，点击"AI生成场景"基于剧本自动创建。</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Generate Background Modal -->
+<div class="modal fade" id="generateBgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">AI 生成场景背景</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">将根据项目剧本自动识别并生成场景背景图。</p>
+                <div class="alert alert-warning small">
+                    <i class="bi bi-exclamation-triangle"></i> 重新生成将覆盖当前所有场景背景。
+                </div>
+                <div id="bgGenSpinner" class="text-center d-none">
+                    <div class="spinner-border text-primary"></div>
+                    <p class="mt-2">AI正在创建场景...</p>
+                </div>
+                <div id="bgGenAlert" class="alert d-none"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="confirmBgGenBtn">
+                    <i class="bi bi-magic"></i> 开始生成
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Background Modal -->
+<div class="modal fade" id="addBgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">添加场景背景</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">场景名称 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="addBgName" placeholder="如：古城街道、宫殿内景">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">场景描述</label>
+                    <input type="text" class="form-control" id="addBgDesc" placeholder="简短描述场景氛围">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">场景提示词 <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="addBgPrompt" rows="3"
+                        placeholder="英文prompt，用于AI生成场景图，如：ancient city street at dusk, anime background art"></textarea>
+                </div>
+                <div id="addBgSpinner" class="text-center d-none">
+                    <div class="spinner-border text-primary spinner-border-sm"></div>
+                    <span class="ms-2">AI正在生成场景图...</span>
+                </div>
+                <div id="addBgAlert" class="alert d-none mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="confirmAddBgBtn">
+                    <i class="bi bi-plus-circle"></i> 添加
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Background Modal -->
+<div class="modal fade" id="editBgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">编辑场景背景</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBgId">
+                <div class="mb-3">
+                    <label class="form-label">场景名称</label>
+                    <input type="text" class="form-control" id="editBgName">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">场景描述</label>
+                    <input type="text" class="form-control" id="editBgDesc">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">场景提示词</label>
+                    <textarea class="form-control" id="editBgPrompt" rows="3"></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">图片URL</label>
+                    <input type="text" class="form-control" id="editBgImageUrl" placeholder="可手动修改图片链接">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveBgEditBtn">保存修改</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="mt-3">
+    <a href="{{ url_for('storyboard.view_storyboard', project_id=project.id) }}" class="btn btn-outline-success">
+        下一步：分镜+视频 <i class="bi bi-arrow-right"></i>
+    </a>
+</div>
+
+<!-- Add Character Modal -->
+<div class="modal fade" id="addCharModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">添加角色</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">添加方式</label>
+                    <div class="d-flex gap-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="addMode" id="addModeQuick" value="quick" checked>
+                            <label class="form-check-label" for="addModeQuick">快速添加</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="addMode" id="addModeAI" value="ai">
+                            <label class="form-check-label" for="addModeAI">AI生成图片</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">角色名称 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="addCharName" placeholder="输入角色名称">
+                </div>
+                <div class="mb-3" id="addImageUrlGroup">
+                    <label class="form-label">图片URL <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="addCharImageUrl" placeholder="粘贴图片链接">
+                </div>
+                <div class="mb-3 d-none" id="addPromptGroup">
+                    <label class="form-label">提示词 <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="addCharPrompt" rows="3"
+                        placeholder="描述角色外貌，AI将根据提示词生成图片，如：a brave warrior with silver armor, cinematic lighting"></textarea>
+                </div>
+                <div id="addCharSpinner" class="text-center d-none">
+                    <div class="spinner-border text-primary spinner-border-sm"></div>
+                    <span class="ms-2">AI正在生成图片...</span>
+                </div>
+                <div id="addCharAlert" class="alert d-none mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="confirmAddCharBtn">
+                    <i class="bi bi-plus-circle"></i> 添加
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Generate Modal -->
+<div class="modal fade" id="generateCharModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">AI 生成角色</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">将根据项目剧本自动分析并生成角色。</p>
+                <div id="charGenSpinner" class="text-center d-none">
+                    <div class="spinner-border text-primary"></div>
+                    <p class="mt-2">AI正在创建角色...</p>
+                </div>
+                <div id="charGenAlert" class="alert d-none"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="confirmCharGenBtn">
+                    <i class="bi bi-magic"></i> 开始生成
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editCharModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">编辑角色</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editCharId">
+                <div class="mb-3">
+                    <label class="form-label">名称</label>
+                    <input type="text" class="form-control" id="editCharName">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">性格描述</label>
+                    <textarea class="form-control" id="editCharDesc" rows="3"></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">外貌提示词</label>
+                    <textarea class="form-control" id="editCharAppearance" rows="3"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveCharEditBtn">保存修改</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Image Preview Modal -->
+<div class="modal fade" id="imagePreviewModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="imagePreviewTitle">角色图片</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="imagePreviewImg" src="" style="max-width:100%; max-height:70vh; object-fit:contain;">
+            </div>
+            <div class="modal-footer">
+                <a id="imagePreviewLink" href="#" target="_blank" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-box-arrow-up-right"></i> 新窗口打开
+                </a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showImagePreview(url, name) {
+    document.getElementById('imagePreviewTitle').textContent = name;
+    document.getElementById('imagePreviewImg').src = url;
+    document.getElementById('imagePreviewLink').href = url;
+    new bootstrap.Modal(document.getElementById('imagePreviewModal')).show();
+}
+
+    const projectId = {{ project.id }};
+
+    // Add character mode switch
+    document.querySelectorAll('input[name="addMode"]').forEach(radio => {
+        radio.addEventListener('change', function() {
+            const isQuick = this.value === 'quick';
+            document.getElementById('addImageUrlGroup').classList.toggle('d-none', !isQuick);
+            document.getElementById('addPromptGroup').classList.toggle('d-none', isQuick);
+            document.getElementById('addCharAlert').classList.add('d-none');
+        });
+    });
+
+    // Add character submit
+    document.getElementById('confirmAddCharBtn').addEventListener('click', async () => {
+        const name = document.getElementById('addCharName').value.trim();
+        const mode = document.querySelector('input[name="addMode"]:checked').value;
+        const imageUrl = document.getElementById('addCharImageUrl').value.trim();
+        const prompt = document.getElementById('addCharPrompt').value.trim();
+        const alert = document.getElementById('addCharAlert');
+        const spinner = document.getElementById('addCharSpinner');
+        const btn = document.getElementById('confirmAddCharBtn');
+
+        if (!name) {
+            alert.textContent = '请填写角色名称。';
+            alert.className = 'alert alert-danger';
+            alert.classList.remove('d-none');
+            return;
+        }
+        if (mode === 'quick' && !imageUrl) {
+            alert.textContent = '请填写图片URL。';
+            alert.className = 'alert alert-danger';
+            alert.classList.remove('d-none');
+            return;
+        }
+        if (mode === 'ai' && !prompt) {
+            alert.textContent = '请填写提示词。';
+            alert.className = 'alert alert-danger';
+            alert.classList.remove('d-none');
+            return;
+        }
+
+        alert.classList.add('d-none');
+        spinner.classList.remove('d-none');
+        btn.disabled = true;
+
+        try {
+            const body = { name };
+            if (mode === 'quick') {
+                body.image_url = imageUrl;
+            } else {
+                body.prompt = prompt;
+            }
+            const resp = await fetch(`/projects/${projectId}/characters/create`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body),
+            });
+            const data = await resp.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert.textContent = data.message;
+                alert.className = 'alert alert-danger';
+                alert.classList.remove('d-none');
+            }
+        } catch (e) {
+            alert.textContent = '网络错误。';
+            alert.className = 'alert alert-danger';
+            alert.classList.remove('d-none');
+        } finally {
+            spinner.classList.add('d-none');
+            btn.disabled = false;
+        }
+    });
+
+(function() {
+
+    // Generate characters
+    document.getElementById('confirmCharGenBtn').addEventListener('click', async () => {
+        const spinner = document.getElementById('charGenSpinner');
+        const alert = document.getElementById('charGenAlert');
+        const btn = document.getElementById('confirmCharGenBtn');
+        spinner.classList.remove('d-none');
+        alert.classList.add('d-none');
+        btn.disabled = true;
+
+        try {
+            const resp = await fetch(`/projects/${projectId}/characters/generate`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+            });
+            const data = await resp.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert.textContent = data.message;
+                alert.className = 'alert alert-danger';
+                alert.classList.remove('d-none');
+            }
+        } catch (e) {
+            alert.textContent = '网络错误。';
+            alert.className = 'alert alert-danger';
+            alert.classList.remove('d-none');
+        } finally {
+            spinner.classList.add('d-none');
+            btn.disabled = false;
+        }
+    });
+
+    // Edit character
+    document.querySelectorAll('.edit-char-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.getElementById('editCharId').value = this.dataset.id;
+            document.getElementById('editCharName').value = this.dataset.name;
+            document.getElementById('editCharDesc').value = this.dataset.desc;
+            document.getElementById('editCharAppearance').value = this.dataset.appearance;
+        });
+    });
+
+    document.getElementById('saveCharEditBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('saveCharEditBtn');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 保存中...';
+
+        const id = document.getElementById('editCharId').value;
+        try {
+            const resp = await fetch(`/projects/${projectId}/characters/${id}/update`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    name: document.getElementById('editCharName').value,
+                    description: document.getElementById('editCharDesc').value,
+                    appearance: document.getElementById('editCharAppearance').value,
+                })
+            });
+            const data = await resp.json();
+            if (data.success) location.reload();
+            else alert(data.message);
+        } catch (e) {
+            alert('网络错误。');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    });
+
+    // Delete character
+    document.querySelectorAll('.del-char-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            if (!confirm('确定删除角色 "' + this.dataset.name + '"？')) return;
+            const id = this.dataset.id;
+            const orig = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+            try {
+                await fetch(`/projects/${projectId}/characters/${id}/delete`, {method: 'POST'});
+                location.reload();
+            } catch (e) {
+                alert('网络错误。');
+                this.disabled = false;
+                this.innerHTML = orig;
+            }
+        });
+    });
+
+    // Regenerate a specific view image
+    document.querySelectorAll('.regen-view-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const charId = this.dataset.charId;
+            const viewType = this.dataset.viewType;
+            const orig = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+            try {
+                const resp = await fetch(`/projects/${projectId}/characters/${charId}/regenerate-image`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({view_type: viewType})
+                });
+                const data = await resp.json();
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert(data.message);
+                    this.disabled = false;
+                    this.innerHTML = orig;
+                }
+            } catch (e) {
+                alert('网络错误。');
+                this.disabled = false;
+                this.innerHTML = orig;
+            }
+        });
+    });
+
+    // Accordion chevron rotation
+    document.querySelectorAll('#charAccordion .card-header[data-bs-toggle="collapse"]').forEach(header => {
+        const target = document.querySelector(header.dataset.bsTarget);
+        if (target) {
+            target.addEventListener('show.bs.collapse', () => {
+                const chevron = header.querySelector('.bi-chevron-right');
+                if (chevron) chevron.style.transform = 'rotate(90deg)';
+            });
+            target.addEventListener('hide.bs.collapse', () => {
+                const chevron = header.querySelector('.bi-chevron-right');
+                if (chevron) chevron.style.transform = 'rotate(0deg)';
+            });
+        }
+    });
+
+    // ====== Background Operations ======
+
+    // Generate backgrounds
+    document.getElementById('confirmBgGenBtn').addEventListener('click', async () => {
+        const spinner = document.getElementById('bgGenSpinner');
+        const alert = document.getElementById('bgGenAlert');
+        const btn = document.getElementById('confirmBgGenBtn');
+        spinner.classList.remove('d-none');
+        alert.classList.add('d-none');
+        btn.disabled = true;
+
+        try {
+            const resp = await fetch(`/projects/${projectId}/backgrounds/generate`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+            });
+            const data = await resp.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert.textContent = data.message;
+                alert.className = 'alert alert-danger';
+                alert.classList.remove('d-none');
+            }
+        } catch (e) {
+            alert.textContent = '网络错误。';
+            alert.className = 'alert alert-danger';
+            alert.classList.remove('d-none');
+        } finally {
+            spinner.classList.add('d-none');
+            btn.disabled = false;
+        }
+    });
+
+    // Add background
+    document.getElementById('confirmAddBgBtn').addEventListener('click', async () => {
+        const name = document.getElementById('addBgName').value.trim();
+        const prompt = document.getElementById('addBgPrompt').value.trim();
+        const alert = document.getElementById('addBgAlert');
+        const spinner = document.getElementById('addBgSpinner');
+        const btn = document.getElementById('confirmAddBgBtn');
+
+        if (!name) { alert.textContent = '请填写场景名称。'; alert.className = 'alert alert-danger'; alert.classList.remove('d-none'); return; }
+        if (!prompt) { alert.textContent = '请填写场景提示词。'; alert.className = 'alert alert-danger'; alert.classList.remove('d-none'); return; }
+
+        alert.classList.add('d-none');
+        spinner.classList.remove('d-none');
+        btn.disabled = true;
+
+        try {
+            const resp = await fetch(`/projects/${projectId}/backgrounds/create`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    name, image_prompt: prompt,
+                    description: document.getElementById('addBgDesc').value,
+                }),
+            });
+            const data = await resp.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert.textContent = data.message;
+                alert.className = 'alert alert-danger';
+                alert.classList.remove('d-none');
+            }
+        } catch (e) {
+            alert.textContent = '网络错误。';
+            alert.className = 'alert alert-danger';
+            alert.classList.remove('d-none');
+        } finally {
+            spinner.classList.add('d-none');
+            btn.disabled = false;
+        }
+    });
+
+    // Edit background
+    document.querySelectorAll('.edit-bg-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.getElementById('editBgId').value = this.dataset.id;
+            document.getElementById('editBgName').value = this.dataset.name;
+            document.getElementById('editBgDesc').value = this.dataset.desc;
+            document.getElementById('editBgPrompt').value = this.dataset.prompt;
+            document.getElementById('editBgImageUrl').value = this.dataset.imageUrl || '';
+        });
+    });
+
+    document.getElementById('saveBgEditBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('saveBgEditBtn');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 保存中...';
+
+        const id = document.getElementById('editBgId').value;
+        try {
+            const resp = await fetch(`/projects/${projectId}/backgrounds/${id}/update`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    name: document.getElementById('editBgName').value,
+                    description: document.getElementById('editBgDesc').value,
+                    image_prompt: document.getElementById('editBgPrompt').value,
+                    image_url: document.getElementById('editBgImageUrl').value,
+                })
+            });
+            const data = await resp.json();
+            if (data.success) location.reload();
+            else alert(data.message);
+        } catch (e) {
+            alert('网络错误。');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    });
+
+    // Delete background
+    document.querySelectorAll('.del-bg-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            if (!confirm('确定删除此场景背景？')) return;
+            const id = this.dataset.id;
+            const orig = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+            try {
+                await fetch(`/projects/${projectId}/backgrounds/${id}/delete`, {method: 'POST'});
+                location.reload();
+            } catch (e) {
+                alert('网络错误。');
+                this.disabled = false;
+                this.innerHTML = orig;
+            }
+        });
+    });
+
+    // Regenerate background image
+    document.querySelectorAll('.regen-bg-img-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const id = this.dataset.id;
+            const orig = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+            try {
+                const resp = await fetch(`/projects/${projectId}/backgrounds/${id}/regenerate-image`, {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                });
+                const data = await resp.json();
+                if (data.success) location.reload();
+                else alert(data.message);
+            } catch (e) {
+                alert('网络错误。');
+            } finally {
+                this.disabled = false;
+                this.innerHTML = orig;
+            }
+        });
+    });
+
+    // Background image carousel (prev/next)
+    document.querySelectorAll('.bg-prev-btn').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const bgId = this.dataset.bgId;
+            const img = document.querySelector(`.bg-main-img[data-bg-id="${bgId}"]`);
+            const urls = img.dataset.allUrls.split(',').filter(u => u.trim());
+            let idx = parseInt(img.dataset.imgIndex);
+            idx = (idx - 1 + urls.length) % urls.length;
+            img.src = urls[idx].trim();
+            img.dataset.imgIndex = idx;
+            img.onclick = () => showImagePreview(urls[idx].trim(), '');
+            const countBadge = document.querySelector(`#bg-card-${bgId} .bg-img-count`);
+            if (countBadge) countBadge.textContent = `${idx + 1}/${urls.length}`;
+        });
+    });
+
+    document.querySelectorAll('.bg-next-btn').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const bgId = this.dataset.bgId;
+            const img = document.querySelector(`.bg-main-img[data-bg-id="${bgId}"]`);
+            const urls = img.dataset.allUrls.split(',').filter(u => u.trim());
+            let idx = parseInt(img.dataset.imgIndex);
+            idx = (idx + 1) % urls.length;
+            img.src = urls[idx].trim();
+            img.dataset.imgIndex = idx;
+            img.onclick = () => showImagePreview(urls[idx].trim(), '');
+            const countBadge = document.querySelector(`#bg-card-${bgId} .bg-img-count`);
+            if (countBadge) countBadge.textContent = `${idx + 1}/${urls.length}`;
+        });
+    });
+})();
+</script>
+{% endblock %}

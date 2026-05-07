@@ -1,0 +1,281 @@
+/* Auth pages */
+.auth-container {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+}
+
+.auth-card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 2.5rem;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+}
+
+.auth-icon {
+    font-size: 3rem;
+    color: #0d6efd;
+}
+
+/* Main content area */
+.main-content {
+    min-height: calc(100vh - 56px);
+    background: #f5f6fa;
+}
+
+/* Pipeline navigation */
+.pipeline-nav {
+    display: flex;
+    gap: 0;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.pipeline-step {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 14px 20px;
+    background: #e9ecef;
+    color: #6c757d;
+    text-decoration: none;
+    font-weight: 500;
+    transition: background 0.2s;
+    position: relative;
+}
+
+.pipeline-step:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    right: -12px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 12px solid transparent;
+    border-left-color: #e9ecef;
+    z-index: 1;
+}
+
+.pipeline-step.active {
+    background: #0d6efd;
+    color: #fff;
+}
+
+.pipeline-step.active::after {
+    border-left-color: #0d6efd;
+}
+
+.pipeline-step:hover {
+    background: #0d6efd;
+    color: #fff;
+}
+
+.pipeline-step:hover::after {
+    border-left-color: #0d6efd;
+}
+
+.step-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.3);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.step-label {
+    font-size: 15px;
+}
+
+/* Script editor */
+.script-editor {
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    line-height: 1.8;
+    resize: vertical;
+}
+
+/* Character cards */
+.character-card {
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.character-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.char-image-placeholder {
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f8f9fa;
+    overflow: hidden;
+}
+
+.char-image-placeholder img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Character accordion folders */
+.character-folder .card-header {
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.2s;
+    background: #f8f9fa;
+}
+.character-folder .card-header:hover {
+    background: #e9ecef;
+}
+.character-folder .card-header .char-chevron {
+    display: inline-block;
+    transition: transform 0.2s ease;
+    margin-right: 4px;
+}
+
+/* View image card in character accordion */
+.view-img-card {
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+.view-img-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+/* Project cards */
+.project-card {
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.project-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+/* Status badges */
+.badge.status-draft { background: #6c757d; }
+.badge.status-scripting { background: #0d6efd; }
+.badge.status-character { background: #6f42c1; }
+.badge.status-storyboard { background: #fd7e14; }
+.badge.status-video { background: #d63384; }
+.badge.status-done { background: #198754; }
+.badge.status-processing { background: #0dcaf0; color: #000; }
+.badge.status-completed { background: #198754; }
+.badge.status-failed { background: #dc3545; }
+.badge.status-pending { background: #ffc107; color: #000; }
+
+/* Breadcrumb */
+.breadcrumb {
+    background: transparent;
+    padding: 0;
+}
+
+/* Toast fixes */
+.toast-container {
+    z-index: 9999;
+}
+
+/* Project type selection cards */
+.project-type-card {
+    cursor: pointer;
+    border: 2px solid #dee2e6;
+    transition: all 0.2s;
+}
+.project-type-card:hover {
+    border-color: #0d6efd;
+    box-shadow: 0 4px 12px rgba(13, 110, 253, 0.15);
+}
+.project-type-card.active {
+    border-color: #0d6efd;
+    background: #f0f7ff;
+    box-shadow: 0 4px 16px rgba(13, 110, 253, 0.2);
+}
+
+/* Illustrated novel preview */
+.illustrated-novel .novel-segment {
+    page-break-inside: avoid;
+}
+.illustrated-novel .segment-image img {
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+.illustrated-novel .segment-image img:hover {
+    transform: scale(1.02);
+}
+.illustrated-novel .segment-text {
+    line-height: 1.9;
+    font-size: 15px;
+    color: #333;
+}
+.illustrated-novel .segment-number {
+    font-size: 12px;
+    vertical-align: top;
+}
+.segment-image-placeholder {
+    border: 2px dashed #dee2e6;
+}
+
+/* Badge adjustments */
+.badge.status-illustrated { background: #20c997; }
+
+/* Model switcher in navbar */
+.model-switch-toggle {
+    font-size: 13px;
+    border-radius: 6px;
+    transition: background-color 0.15s;
+}
+.model-switch-toggle:hover {
+    background: rgba(255,255,255,0.1);
+}
+.model-switch-toggle .model-badge {
+    font-size: 10px;
+    max-width: 80px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.model-switch-menu {
+    min-width: 240px;
+}
+.model-switch-menu .model-option small {
+    font-size: 11px;
+}
+.model-switch-menu .model-option.active {
+    font-weight: 600;
+}
+
+/* Product image gallery */
+.product-img-upload-btn {
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.product-img-upload-btn:hover {
+    background: #e9ecef;
+}
+
+#imageGallery .view-img-card {
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+#imageGallery .view-img-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+}
+#imageGallery .view-img-card .del-img-btn {
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+#imageGallery .view-img-card:hover .del-img-btn {
+    opacity: 1;
+}

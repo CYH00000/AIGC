@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}新建项目 - AIGC 视频生成平台{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('main.dashboard') }}">工作台</a></li>
+            <li class="breadcrumb-item active">新建项目</li>
+        </ol>
+    </nav>
+
+    <div class="row justify-content-center">
+        <div class="col-md-12 col-lg-10">
+            <h4 class="mb-4"><i class="bi bi-plus-circle"></i> 选择创作模式</h4>
+
+            <div class="row g-4 mb-4 row-cols-1 row-cols-md-3">
+                {% for type_key, type_cfg in project_types_config.items() %}
+                <div class="col">
+                    <div class="card h-100 project-type-card {% if loop.first %}active{% endif %}"
+                         id="type-{{ type_key }}"
+                         data-type="{{ type_key }}" onclick="selectType('{{ type_key }}')">
+                        <div class="card-body text-center py-4">
+                            <i class="bi {{ type_cfg.icon }} display-3 {{ type_cfg.badge.replace('bg-', 'text-').replace(' text-dark', '') }} mb-3"></i>
+                            <h5>{{ type_cfg.label }}</h5>
+                            <p class="text-muted small mb-0">{{ type_cfg.desc }}</p>
+                            <p class="text-muted small">{{ type_cfg.hint }}</p>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><span id="form-title">创建项目</span></h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% set first_type = project_types_config.keys()|list|first %}
+                        <input type="hidden" name="project_type" id="projectTypeInput" value="{{ first_type }}">
+                        <div class="mb-3">
+                            <label for="name" class="form-label">项目名称 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="name" name="name"
+                                   placeholder="给项目起个名字..." required autofocus>
+                        </div>
+                        <div class="mb-3">
+                            <label for="description" class="form-label" id="descLabel">创意描述 / 主题</label>
+                            <textarea class="form-control" id="description" name="description" rows="4"
+                                      placeholder="描述你想要创作的内容、主题或创意..."></textarea>
+                            <div class="form-text" id="descHint">AI将基于此描述生成内容。也可以留空，稍后填写。</div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-check-lg"></i> 创建项目
+                            </button>
+                            <a href="{{ url_for('main.dashboard') }}" class="btn btn-outline-secondary">取消</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PROJECT_TYPES = {{ project_types_config|tojson }};
+
+function selectType(type) {
+    document.getElementById('projectTypeInput').value = type;
+    document.querySelectorAll('.project-type-card').forEach(c => c.classList.remove('active'));
+    document.getElementById('type-' + type).classList.add('active');
+
+    const cfg = PROJECT_TYPES[type];
+    document.getElementById('descLabel').textContent = '创意描述 / 主题';
+    document.getElementById('descHint').textContent = cfg.hint;
+    document.getElementById('form-title').textContent = '创建' + cfg.label + '项目';
+}
+</script>
+{% endblock %}

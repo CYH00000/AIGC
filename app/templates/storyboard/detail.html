@@ -1,0 +1,868 @@
+{% extends "project/detail.html" %}
+{% block title %}分镜+视频 - {{ project.name }}{% endblock %}
+
+{% block pipeline_content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4><i class="bi bi-film"></i> 分镜+视频生成</h4>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-info btn-sm" id="chainAllBtn" title="按顺序连续生成所有场景视频">
+            <i class="bi bi-link-45deg"></i> 连续生成全部
+        </button>
+        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#generateSBModal">
+            <i class="bi bi-magic"></i> AI生成分镜
+        </button>
+    </div>
+</div>
+
+<!-- Merge & Export Bar -->
+<div class="card mb-3">
+    <div class="card-body d-flex align-items-center justify-content-between py-2">
+        <div>
+            <strong><i class="bi bi-film"></i> 合并导出</strong>
+            <span class="text-muted ms-2 small">将所有已完成视频合并为一个完整视频</span>
+        </div>
+        <div id="merge-area">
+            {% if project.merged_video_url %}
+            <div class="d-flex gap-2 align-items-center">
+                <button class="btn btn-success btn-sm play-video-btn"
+                        data-url="{{ project.merged_video_url }}" data-vid="merged">
+                    <i class="bi bi-play-circle"></i> 预览合并视频
+                </button>
+                <a href="{{ project.merged_video_url }}" download class="btn btn-outline-success btn-sm">
+                    <i class="bi bi-download"></i> 下载
+                </a>
+                <button class="btn btn-outline-warning btn-sm" id="remerge-btn">
+                    <i class="bi bi-arrow-repeat"></i> 重新合并
+                </button>
+            </div>
+            {% else %}
+            <button class="btn btn-primary btn-sm" id="merge-all-btn">
+                <i class="bi bi-union"></i> 合并所有视频
+            </button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if storyboards %}
+{% set chapters = {} %}
+{% for sb in storyboards %}
+    {% set _ = chapters.setdefault(sb.chapter_number, {'title': sb.chapter_title or ('第' ~ sb.chapter_number ~ '章'), 'scenes': []}) %}
+    {% set _ = chapters[sb.chapter_number]['scenes'].append(sb) %}
+{% endfor %}
+
+<div class="accordion" id="sbAccordion">
+{% for ch_num, ch_data in chapters|dictsort %}
+<div class="card mb-2 chapter-folder">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center flex-grow-1" role="button"
+             data-bs-toggle="collapse" data-bs-target="#chapter-{{ ch_num }}" aria-expanded="false">
+            <strong><i class="bi bi-chevron-right"></i> {{ ch_data.title }}</strong>
+            <span class="badge bg-secondary ms-2">{{ ch_data.scenes|length }} 个场景</span>
+        </div>
+        <button class="btn btn-outline-primary btn-sm merge-chapter-btn ms-2"
+                data-chapter="{{ ch_num }}" onclick="event.stopPropagation();">
+            <i class="bi bi-union"></i> 合并本章
+        </button>
+        <button class="btn btn-outline-info btn-sm chain-chapter-btn ms-1"
+                data-chapter="{{ ch_num }}" onclick="event.stopPropagation();">
+            <i class="bi bi-link-45deg"></i> 连续生成本章
+        </button>
+    </div>
+    <div class="collapse" id="chapter-{{ ch_num }}" data-bs-parent="#sbAccordion">
+        <div class="card-body p-2">
+            <!-- Chapter merge result -->
+            <div class="chapter-merge-result mb-2 d-none" id="ch-merge-result-{{ ch_num }}">
+                <div class="d-flex gap-2 align-items-center bg-light p-2 rounded">
+                    <strong class="small text-success"><i class="bi bi-check-circle"></i> 本章已合并</strong>
+                    <button class="btn btn-success btn-sm play-video-btn"
+                            data-url="" data-vid="ch-merged-{{ ch_num }}">预览</button>
+                    <a href="#" download class="btn btn-outline-success btn-sm">下载</a>
+                </div>
+            </div>
+
+            {% for sb in ch_data.scenes %}
+            <div class="card mb-3 border" id="sb-card-{{ sb.id }}">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center bg-light">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary fs-6">场景 {{ sb.scene_number }}</span>
+                        <span class="text-muted small">{{ sb.duration }}s</span>
+                        {% if sb.camera_movement %}
+                        <span class="badge bg-secondary">{{ sb.camera_movement }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary btn-sm edit-sb-btn" data-id="{{ sb.id }}"
+                            data-chapter="{{ sb.chapter_number }}" data-chtitle="{{ sb.chapter_title }}"
+                            data-scene="{{ sb.scene_number }}"
+                            data-desc="{{ sb.description }}" data-dialogue="{{ sb.dialogue }}"
+                            data-dialogue_tone="{{ sb.dialogue_tone }}" data-dialogue_volume="{{ sb.dialogue_volume }}"
+                            data-char_pos="{{ sb.character_position }}"
+                            data-camera_movement="{{ sb.camera_movement }}" data-movement_speed="{{ sb.movement_speed }}"
+                            data-bg="{{ sb.background }}"
+                            data-opening_frame="{{ sb.opening_frame }}" data-closing_frame="{{ sb.closing_frame }}"
+                            data-opening_frame_prompt="{{ sb.opening_frame_prompt }}" data-closing_frame_prompt="{{ sb.closing_frame_prompt }}"
+                            data-vprompt="{{ sb.video_prompt }}" data-duration="{{ sb.duration }}"
+                            data-bs-toggle="modal" data-bs-target="#editSBModal">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-outline-danger btn-sm del-sb-btn" data-id="{{ sb.id }}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body py-2">
+                    <div class="row">
+                        <!-- Left: Scene info -->
+                        <div class="col-md-5">
+                            {% if sb.description %}
+                            <p class="small mb-1"><strong>描述：</strong>{{ sb.description[:120] }}{% if sb.description|length > 120 %}...{% endif %}</p>
+                            {% endif %}
+                            {% if sb.dialogue %}
+                            <p class="small mb-1"><strong>对白：</strong><span class="text-primary">{{ sb.dialogue[:80] }}{% if sb.dialogue|length > 80 %}...{% endif %}</span>
+                                {% if sb.dialogue_tone %}<span class="badge bg-info text-dark">{{ sb.dialogue_tone }}</span>{% endif %}
+                            </p>
+                            {% endif %}
+                            {% if sb.video_prompt %}
+                            <details class="small mb-1">
+                                <summary class="text-muted">视频提示词</summary>
+                                <code class="small">{{ sb.video_prompt[:200] }}{% if sb.video_prompt|length > 200 %}...{% endif %}</code>
+                            </details>
+                            {% endif %}
+                        </div>
+
+                        <!-- Middle: Frame images -->
+                        <div class="col-md-4">
+                            <div class="row g-1">
+                                <!-- Opening Frame -->
+                                <div class="col-6">
+                                    <div class="frame-box">
+                                        <small class="text-muted fw-bold">首帧</small>
+                                        {% if sb.opening_frame_url and not sb.opening_frame_url.startswith('/uploads/') %}
+                                        <img src="{{ sb.opening_frame_url }}" class="img-fluid rounded border"
+                                             style="width:100%;height:72px;object-fit:cover;cursor:pointer;"
+                                             onclick="window.open('{{ sb.opening_frame_url }}')" title="首帧图">
+                                        {% else %}
+                                        <div class="bg-dark text-white d-flex align-items-center justify-content-center rounded"
+                                             style="width:100%;height:72px;font-size:11px;">无首帧</div>
+                                        {% endif %}
+                                        <button class="btn btn-outline-secondary btn-sm w-100 mt-1 gen-opening-btn"
+                                                data-sid="{{ sb.id }}" style="font-size:10px;">
+                                            <i class="bi bi-arrow-repeat"></i> 生成首帧
+                                        </button>
+                                        {% if sb.opening_frame_prompt %}
+                                        <details class="mt-1"><summary class="small text-muted">提示词</summary>
+                                            <code class="small" style="font-size:10px;">{{ sb.opening_frame_prompt[:100] }}</code>
+                                        </details>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                <!-- Closing Frame -->
+                                <div class="col-6">
+                                    <div class="frame-box">
+                                        <small class="text-muted fw-bold">尾帧</small>
+                                        {% if sb.closing_frame_url and not sb.closing_frame_url.startswith('/uploads/') %}
+                                        <img src="{{ sb.closing_frame_url }}" class="img-fluid rounded border"
+                                             style="width:100%;height:72px;object-fit:cover;cursor:pointer;"
+                                             onclick="window.open('{{ sb.closing_frame_url }}')" title="尾帧图">
+                                        {% else %}
+                                        <div class="bg-dark text-white d-flex align-items-center justify-content-center rounded"
+                                             style="width:100%;height:72px;font-size:11px;">无尾帧</div>
+                                        {% endif %}
+                                        <button class="btn btn-outline-secondary btn-sm w-100 mt-1 gen-closing-btn"
+                                                data-sid="{{ sb.id }}" style="font-size:10px;">
+                                            <i class="bi bi-arrow-repeat"></i> 生成尾帧
+                                        </button>
+                                        {% if sb.closing_frame_prompt %}
+                                        <details class="mt-1"><summary class="small text-muted">提示词</summary>
+                                            <code class="small" style="font-size:10px;">{{ sb.closing_frame_prompt[:100] }}</code>
+                                        </details>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right: Video -->
+                        <div class="col-md-3">
+                            <div class="d-flex flex-column gap-1">
+                                <button class="btn btn-primary btn-sm generate-video-btn" data-sid="{{ sb.id }}">
+                                    <i class="bi bi-play-circle"></i> 生成视频
+                                </button>
+                                <div class="d-flex flex-wrap gap-1" id="videos-for-{{ sb.id }}">
+                                    {% set sb_videos = videos | selectattr('storyboard_id', 'equalto', sb.id) | list %}
+                                    {% for v in sb_videos %}
+                                    <div class="video-result-item" id="video-item-{{ v.id }}">
+                                        {% if v.status == 'completed' and v.video_url and not v.video_url.startswith('task_') %}
+                                        <button class="btn btn-outline-success btn-sm play-video-btn"
+                                                data-url="{{ v.video_url }}" data-vid="{{ v.id }}">
+                                            <i class="bi bi-play-circle"></i> 预览
+                                        </button>
+                                        <button class="btn btn-outline-danger btn-sm del-video-btn" data-vid="{{ v.id }}">
+                                            <i class="bi bi-x"></i>
+                                        </button>
+                                        {% elif v.status == 'processing' %}
+                                        <span class="badge bg-info" id="badge-{{ v.id }}">
+                                            <span class="spinner-border spinner-border-sm"></span> 生成中
+                                        </span>
+                                        {% elif v.status == 'failed' %}
+                                        <span class="badge bg-danger">失败</span>
+                                        {% else %}
+                                        <span class="badge bg-secondary">排队中</span>
+                                        {% endif %}
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endfor %}
+</div>
+
+{% else %}
+<div class="text-center py-4 text-muted">
+    <i class="bi bi-film display-3"></i>
+    <p>暂无分镜，点击"AI生成分镜"基于剧本自动创建。</p>
+</div>
+{% endif %}
+
+<!-- Generate Storyboard Modal -->
+<div class="modal fade" id="generateSBModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">AI 生成分镜</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">将根据剧本（含章节）自动生成分镜脚本，包含每场景的首帧/尾帧提示词。</p>
+                <div class="alert alert-warning small">
+                    <i class="bi bi-exclamation-triangle"></i> 重新生成将覆盖当前所有分镜。
+                </div>
+                <div id="sbGenSpinner" class="text-center d-none">
+                    <div class="spinner-border text-primary"></div>
+                    <p class="mt-2">AI正在生成分镜...</p>
+                </div>
+                <div id="sbGenAlert" class="alert d-none"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="confirmSBGenBtn">
+                    <i class="bi bi-magic"></i> 开始生成
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Storyboard Modal -->
+<div class="modal fade" id="editSBModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">编辑分镜</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" style="max-height:70vh;overflow-y:auto;">
+                <input type="hidden" id="editSBId">
+                <div class="row mb-3">
+                    <div class="col-3">
+                        <label class="form-label small">章节编号</label>
+                        <input type="number" class="form-control form-control-sm" id="editSBChapter">
+                    </div>
+                    <div class="col-3">
+                        <label class="form-label small">章节标题</label>
+                        <input type="text" class="form-control form-control-sm" id="editSBChTitle">
+                    </div>
+                    <div class="col-3">
+                        <label class="form-label small">场景编号</label>
+                        <input type="number" class="form-control form-control-sm" id="editSBNumber">
+                    </div>
+                    <div class="col-3">
+                        <label class="form-label small">时长(秒)</label>
+                        <input type="number" step="0.5" class="form-control form-control-sm" id="editSBDuration">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">场景描述</label>
+                    <textarea class="form-control form-control-sm" id="editSBDesc" rows="2"></textarea>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">对白/旁白</label>
+                    <textarea class="form-control form-control-sm" id="editSBDialogue" rows="1"></textarea>
+                </div>
+                <div class="row mb-2">
+                    <div class="col-6">
+                        <label class="form-label small">对白语调</label>
+                        <input type="text" class="form-control form-control-sm" id="editSBDialogueTone" placeholder="平稳/上扬/下沉/颤抖/急促/缓慢/哽咽/冰冷/温柔/愤怒压抑/兴奋高昂">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">对白音量</label>
+                        <input type="text" class="form-control form-control-sm" id="editSBDialogueVolume" placeholder="耳语(30dB)/轻声(40dB)/正常对话(60dB)/大声(70dB)/呼喊(80dB)/嘶吼(90dB)">
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <div class="col-6">
+                        <label class="form-label small">运镜方式</label>
+                        <input type="text" class="form-control form-control-sm" id="editSBCameraMove" placeholder="固定/推/拉/摇/移/跟/升/降/手持/斯坦尼康">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">运镜速度</label>
+                        <input type="text" class="form-control form-control-sm" id="editSBMoveSpeed" placeholder="极缓/缓慢/匀速/快速/急速">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">人物位置</label>
+                    <input type="text" class="form-control form-control-sm" id="editSBCharPos" placeholder="前景/中景/后景/左/右/中心">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">背景环境</label>
+                    <input type="text" class="form-control form-control-sm" id="editSBBg" placeholder="场景名称">
+                </div>
+                <hr>
+                <h6 class="text-primary"><i class="bi bi-image"></i> 首尾帧</h6>
+                <div class="row mb-2">
+                    <div class="col-6">
+                        <label class="form-label small">入点/首帧描述</label>
+                        <textarea class="form-control form-control-sm" id="editSBOpeningFrame" rows="1"></textarea>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">出点/尾帧描述</label>
+                        <textarea class="form-control form-control-sm" id="editSBClosingFrame" rows="1"></textarea>
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <label class="form-label small">首帧提示词（用于AI生成首帧图）</label>
+                        <textarea class="form-control form-control-sm" id="editSBOpeningFramePrompt" rows="2"></textarea>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">尾帧提示词（用于AI生成尾帧图）</label>
+                        <textarea class="form-control form-control-sm" id="editSBClosingFramePrompt" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small">视频生成提示词</label>
+                    <textarea class="form-control form-control-sm" id="editSBVPrompt" rows="3"></textarea>
+                    {% if characters %}
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                        <small class="text-muted">角色：</small>
+                        {% for char in characters %}
+                        <button type="button" class="btn btn-outline-secondary btn-sm char-ref-btn"
+                                data-name="{{ char.name }}" data-url="{{ char.all_image_urls[0] if char.all_image_urls else '' }}">
+                            {{ char.name }}
+                        </button>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveSBEditBtn">保存修改</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Video Preview Modal -->
+<div class="modal fade" id="videoPreviewModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">视频预览</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <video id="previewVideo" controls style="max-width:100%; max-height:70vh;">
+                    <source src="" type="video/mp4">
+                </video>
+            </div>
+            <div class="modal-footer">
+                <a id="downloadVideoBtn" href="#" download class="btn btn-success btn-sm">
+                    <i class="bi bi-download"></i> 下载视频
+                </a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chain Progress Modal -->
+<div class="modal fade" id="chainProgressModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-link-45deg"></i> 连续生成中...</h5>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="spinner-border text-info me-3"></div>
+                    <div>
+                        <div class="fw-bold" id="chainProgressTitle">准备中...</div>
+                        <div class="small text-muted" id="chainProgressDetail"></div>
+                    </div>
+                </div>
+                <div class="progress" style="height:20px;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated bg-info"
+                         id="chainProgressBar" style="width:0%;">0%</div>
+                </div>
+                <div class="mt-2 small text-muted" id="chainLog"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger btn-sm" id="cancelChainBtn">
+                    <i class="bi bi-x-circle"></i> 取消后续生成
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    const projectId = {{ project.id }};
+    const MAX_VERSIONS = 3;
+
+    // ── Storyboard Generation ─────────────────────────────────────────
+
+    document.getElementById('confirmSBGenBtn').addEventListener('click', async () => {
+        const spinner = document.getElementById('sbGenSpinner');
+        const alert = document.getElementById('sbGenAlert');
+        const btn = document.getElementById('confirmSBGenBtn');
+        spinner.classList.remove('d-none');
+        alert.classList.add('d-none');
+        btn.disabled = true;
+
+        try {
+            const resp = await fetch(`/projects/${projectId}/storyboard/generate`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+            });
+            const data = await resp.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert.textContent = data.message;
+                alert.className = 'alert alert-danger';
+                alert.classList.remove('d-none');
+            }
+        } catch (e) {
+            alert.textContent = '网络错误。';
+            alert.className = 'alert alert-danger';
+            alert.classList.remove('d-none');
+        } finally {
+            spinner.classList.add('d-none');
+            btn.disabled = false;
+        }
+    });
+
+    // ── Frame Image Generation ─────────────────────────────────────────
+
+    // Generate opening frame
+    document.querySelectorAll('.gen-opening-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const sid = this.dataset.sid;
+            const origHTML = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+            try {
+                const resp = await fetch(`/projects/${projectId}/storyboard/${sid}/generate-opening-frame`, {
+                    method: 'POST'
+                });
+                const data = await resp.json();
+                if (data.success) {
+                    if (data.inherited) {
+                        // Show brief feedback then reload
+                        this.innerHTML = '✓ 已复用上镜尾帧';
+                        this.classList.remove('btn-outline-secondary');
+                        this.classList.add('btn-outline-success');
+                    }
+                    setTimeout(() => location.reload(), data.inherited ? 600 : 100);
+                } else {
+                    alert(data.message);
+                    this.disabled = false;
+                    this.innerHTML = origHTML;
+                }
+            } catch (e) {
+                alert('网络错误。');
+                this.disabled = false;
+                this.innerHTML = origHTML;
+            }
+        });
+    });
+
+    // Generate closing frame
+    document.querySelectorAll('.gen-closing-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const sid = this.dataset.sid;
+            const origHTML = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+            try {
+                const resp = await fetch(`/projects/${projectId}/storyboard/${sid}/generate-closing-frame`, {
+                    method: 'POST'
+                });
+                const data = await resp.json();
+                if (data.success) {
+                    if (data.propagated_to_next) {
+                        // Flash feedback: closing frame was auto-linked to next scene
+                    }
+                    location.reload();
+                } else {
+                    alert(data.message);
+                    this.disabled = false;
+                    this.innerHTML = origHTML;
+                }
+            } catch (e) {
+                alert('网络错误。');
+                this.disabled = false;
+                this.innerHTML = origHTML;
+            }
+        });
+    });
+
+    // ── Video Generation ───────────────────────────────────────────────
+
+    document.querySelectorAll('.generate-video-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const sid = this.dataset.sid;
+            const origHTML = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 提交中...';
+
+            try {
+                const resp = await fetch(`/projects/${projectId}/storyboard/${sid}/generate-video`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                });
+                const data = await resp.json();
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert(data.message);
+                }
+            } catch (e) {
+                alert('网络错误。');
+            } finally {
+                this.disabled = false;
+                this.innerHTML = origHTML;
+            }
+        });
+    });
+
+    // ── Video Delete ───────────────────────────────────────────────────
+
+    document.querySelectorAll('.del-video-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const vid = this.dataset.vid;
+            if (!confirm('确定删除此视频？')) return;
+            try {
+                await fetch(`/projects/${projectId}/storyboard/video/${vid}/delete`, {method: 'POST'});
+                location.reload();
+            } catch (e) {
+                alert('删除失败。');
+            }
+        });
+    });
+
+    // ── Video Preview ──────────────────────────────────────────────────
+
+    document.querySelectorAll('.play-video-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const url = this.dataset.url;
+            const video = document.getElementById('previewVideo');
+            video.querySelector('source').src = url;
+            video.load();
+            document.getElementById('downloadVideoBtn').href = url;
+            new bootstrap.Modal(document.getElementById('videoPreviewModal')).show();
+        });
+    });
+
+    document.getElementById('videoPreviewModal').addEventListener('hidden.bs.modal', function() {
+        const video = document.getElementById('previewVideo');
+        video.pause();
+        video.querySelector('source').src = '';
+    });
+
+    // ── Auto-poll processing videos ────────────────────────────────────
+
+    function startPolling(videoId) {
+        const poll = setInterval(async () => {
+            try {
+                const resp = await fetch(`/projects/${projectId}/videos/${videoId}/status`);
+                const data = await resp.json();
+                if (data.status === 'completed' || data.status === 'failed') {
+                    clearInterval(poll);
+                    location.reload();
+                }
+            } catch(e) {}
+        }, 5000);
+        setTimeout(() => clearInterval(poll), 300000);
+    }
+
+    document.querySelectorAll('[id^="badge-"]').forEach(badge => {
+        const vid = parseInt(badge.id.replace('badge-', ''));
+        startPolling(vid);
+    });
+
+    // ── Edit Storyboard ────────────────────────────────────────────────
+
+    document.querySelectorAll('.edit-sb-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const d = this.dataset;
+            document.getElementById('editSBId').value = d.id;
+            document.getElementById('editSBChapter').value = d.chapter || 1;
+            document.getElementById('editSBChTitle').value = d.chtitle || '';
+            document.getElementById('editSBNumber').value = d.scene;
+            document.getElementById('editSBDuration').value = d.duration;
+            document.getElementById('editSBDesc').value = d.desc;
+            document.getElementById('editSBDialogue').value = d.dialogue;
+            document.getElementById('editSBDialogueTone').value = d.dialogue_tone || '';
+            document.getElementById('editSBDialogueVolume').value = d.dialogue_volume || '';
+            document.getElementById('editSBCharPos').value = d.char_pos || '';
+            document.getElementById('editSBCameraMove').value = d.camera_movement || '';
+            document.getElementById('editSBMoveSpeed').value = d.movement_speed || '';
+            document.getElementById('editSBBg').value = d.bg || '';
+            document.getElementById('editSBOpeningFrame').value = d.opening_frame || '';
+            document.getElementById('editSBClosingFrame').value = d.closing_frame || '';
+            document.getElementById('editSBOpeningFramePrompt').value = d.opening_frame_prompt || '';
+            document.getElementById('editSBClosingFramePrompt').value = d.closing_frame_prompt || '';
+            document.getElementById('editSBVPrompt').value = d.vprompt || '';
+        });
+    });
+
+    document.getElementById('saveSBEditBtn').addEventListener('click', async () => {
+        const id = document.getElementById('editSBId').value;
+        const g = id => document.getElementById(id).value;
+        const resp = await fetch(`/projects/${projectId}/storyboard/${id}/update`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                chapter_number: parseInt(g('editSBChapter')),
+                chapter_title: g('editSBChTitle'),
+                scene_number: parseInt(g('editSBNumber')),
+                duration: parseFloat(g('editSBDuration')),
+                description: g('editSBDesc'),
+                dialogue: g('editSBDialogue'),
+                dialogue_tone: g('editSBDialogueTone'),
+                dialogue_volume: g('editSBDialogueVolume'),
+                character_position: g('editSBCharPos'),
+                camera_movement: g('editSBCameraMove'),
+                movement_speed: g('editSBMoveSpeed'),
+                background: g('editSBBg'),
+                opening_frame: g('editSBOpeningFrame'),
+                closing_frame: g('editSBClosingFrame'),
+                opening_frame_prompt: g('editSBOpeningFramePrompt'),
+                closing_frame_prompt: g('editSBClosingFramePrompt'),
+                video_prompt: g('editSBVPrompt'),
+            })
+        });
+        const data = await resp.json();
+        if (data.success) location.reload();
+    });
+
+    // Insert character reference
+    document.querySelectorAll('.char-ref-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const name = this.dataset.name;
+            const url = this.dataset.url;
+            const textarea = document.getElementById('editSBVPrompt');
+            const ref = url ? `[${name}](图片URL: ${url})` : `[${name}]`;
+            textarea.value = textarea.value + ' ' + ref;
+        });
+    });
+
+    // ── Delete Storyboard ──────────────────────────────────────────────
+
+    document.querySelectorAll('.del-sb-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            if (!confirm('确定删除此分镜？相关视频也会被清除。')) return;
+            const id = this.dataset.id;
+            await fetch(`/projects/${projectId}/storyboard/${id}/delete`, {method: 'POST'});
+            location.reload();
+        });
+    });
+
+    // ── Video Merging ──────────────────────────────────────────────────
+
+    async function doMerge(btn, chapterNumber) {
+        const originalHTML = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 合并中...';
+
+        try {
+            const body = chapterNumber !== null ? JSON.stringify({chapter_number: chapterNumber}) : '{}';
+            const resp = await fetch(`/projects/${projectId}/storyboard/merge`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: body,
+            });
+            const data = await resp.json();
+            if (data.success) {
+                if (chapterNumber !== null) {
+                    const resultDiv = document.getElementById(`ch-merge-result-${chapterNumber}`);
+                    if (resultDiv) {
+                        resultDiv.classList.remove('d-none');
+                        const playBtn = resultDiv.querySelector('.play-video-btn');
+                        playBtn.dataset.url = data.merged_video_url;
+                        resultDiv.querySelector('a').href = data.merged_video_url;
+                    }
+                } else {
+                    location.reload();
+                }
+            } else {
+                alert(data.message);
+            }
+        } catch(e) {
+            alert('合并失败，请重试。');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalHTML;
+        }
+    }
+
+    const mergeAllBtn = document.getElementById('merge-all-btn');
+    if (mergeAllBtn) {
+        mergeAllBtn.addEventListener('click', async function() { await doMerge(this, null); });
+    }
+
+    const remergeBtn = document.getElementById('remerge-btn');
+    if (remergeBtn) {
+        remergeBtn.addEventListener('click', async function() {
+            if (!confirm('确定重新合并所有视频吗？')) return;
+            await doMerge(this, null);
+        });
+    }
+
+    document.querySelectorAll('.merge-chapter-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            const chNum = parseInt(this.dataset.chapter);
+            await doMerge(this, chNum);
+        });
+    });
+
+    // ── Chain Generation ───────────────────────────────────────────────
+
+    let chainCancelled = false;
+    const CHAIN_POLL_INTERVAL = 8000;
+    const CHAIN_MAX_POLL_TIME = 600000;
+
+    function updateChainProgress(current, total, title, detail) {
+        const pct = total > 0 ? Math.round((current / total) * 100) : 0;
+        document.getElementById('chainProgressTitle').textContent = title;
+        document.getElementById('chainProgressDetail').textContent = detail;
+        const bar = document.getElementById('chainProgressBar');
+        bar.style.width = pct + '%';
+        bar.textContent = pct + '%';
+    }
+
+    function updateChainLog(msg) {
+        const log = document.getElementById('chainLog');
+        const time = new Date().toLocaleTimeString();
+        log.innerHTML += `<div>[${time}] ${msg}</div>`;
+        log.scrollTop = log.scrollHeight;
+    }
+
+    async function pollVideoUntilDone(videoId, sceneNum) {
+        const startTime = Date.now();
+        while (Date.now() - startTime < CHAIN_MAX_POLL_TIME) {
+            if (chainCancelled) return false;
+            try {
+                const resp = await fetch(`/projects/${projectId}/videos/${videoId}/status`);
+                const data = await resp.json();
+                if (data.status === 'completed') return true;
+                if (data.status === 'failed') return false;
+            } catch (e) {}
+            await new Promise(r => setTimeout(r, CHAIN_POLL_INTERVAL));
+        }
+        return false;
+    }
+
+    async function runChainGeneration(button, chapterNumber) {
+        chainCancelled = false;
+        const modal = new bootstrap.Modal(document.getElementById('chainProgressModal'));
+        modal.show();
+        document.getElementById('cancelChainBtn').onclick = () => { chainCancelled = true; };
+
+        try {
+            const body = chapterNumber !== null ? JSON.stringify({chapter_number: chapterNumber}) : '{}';
+            const resp = await fetch(`/projects/${projectId}/storyboard/generate-chained`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: body,
+            });
+            const data = await resp.json();
+            if (!data.success) {
+                updateChainLog('发起失败：' + (data.message || '未知错误'));
+                setTimeout(() => modal.hide(), 3000);
+                return;
+            }
+
+            const results = data.results;
+            const total = results.length;
+            for (let i = 0; i < total; i++) {
+                if (chainCancelled) {
+                    updateChainLog('用户取消了后续生成。');
+                    break;
+                }
+
+                const r = results[i];
+                if (r.skipped) {
+                    updateChainLog(`场景 ${r.scene_number} 跳过：${r.reason}`);
+                    updateChainProgress(i + 1, total, `场景 ${r.scene_number} 已跳过`, r.reason);
+                    continue;
+                }
+                if (r.error) {
+                    updateChainLog(`场景 ${r.scene_number} 失败：${r.error}`);
+                    updateChainProgress(i + 1, total, `场景 ${r.scene_number} 失败`, r.error);
+                    continue;
+                }
+
+                const linkInfo = r.linked ? '（带尾帧链接）' : '（本章第一镜）';
+                updateChainProgress(i + 1, total, `正在等待场景 ${r.scene_number}...`, linkInfo);
+                updateChainLog(`场景 ${r.scene_number} 已提交${linkInfo}，等待完成...`);
+
+                const done = await pollVideoUntilDone(r.video_id, r.scene_number);
+                if (done) {
+                    updateChainLog(`场景 ${r.scene_number} 完成 ✓`);
+                } else {
+                    updateChainLog(`场景 ${r.scene_number} 超时或失败`);
+                }
+            }
+
+            updateChainProgress(total, total, '全部完成！', '');
+            updateChainLog('所有场景处理完毕。');
+            setTimeout(() => { modal.hide(); location.reload(); }, 2000);
+        } catch (e) {
+            updateChainLog('网络错误：' + e.message);
+            setTimeout(() => modal.hide(), 3000);
+        }
+    }
+
+    // Chain all button
+    document.getElementById('chainAllBtn').addEventListener('click', function() {
+        if (!confirm('将按顺序为所有场景生成视频，前一场的尾帧图将作为下一场的参考。确定继续？')) return;
+        runChainGeneration(this, null);
+    });
+
+    // Per-chapter chain buttons
+    document.querySelectorAll('.chain-chapter-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const chNum = parseInt(this.dataset.chapter);
+            if (!confirm(`将按顺序为第 ${chNum} 章生成视频，确定继续？`)) return;
+            runChainGeneration(this, chNum);
+        });
+    });
+
+})();
+</script>
+{% endblock %}
