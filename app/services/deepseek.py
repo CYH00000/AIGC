@@ -4,8 +4,8 @@ from app.services.base import BaseTextService
 
 
 class DeepSeekService(BaseTextService):
-    def __init__(self):
-        self.api_key = current_app.config.get('DEEPSEEK_API_KEY', '')
+    def __init__(self, api_key=None):
+        self.api_key = api_key or current_app.config.get('DEEPSEEK_API_KEY', '')
         self.base_url = current_app.config.get('DEEPSEEK_BASE_URL', 'https://api.deepseek.com')
         self.model = 'deepseek-chat'
 
@@ -42,4 +42,6 @@ class DeepSeekService(BaseTextService):
 
 
 def get_deepseek_service():
-    return DeepSeekService()
+    from flask import session
+    api_key = session.get('deepseek_api_key') or None
+    return DeepSeekService(api_key=api_key)

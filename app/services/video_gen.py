@@ -9,8 +9,8 @@ logger = logging.getLogger(__name__)
 
 
 class VolcanoEngineVideoService(BaseVideoService):
-    def __init__(self, model=None):
-        self.api_key = current_app.config.get('ARK_API_KEY', '')
+    def __init__(self, model=None, api_key=None):
+        self.api_key = api_key or current_app.config.get('ARK_API_KEY', '')
         self.base_url = current_app.config.get('VIDEO_GEN_BASE_URL', 'https://ark.cn-beijing.volces.com/api/v3')
         self.model = model or current_app.config.get('VIDEO_GEN_MODEL', 'doubao-seedance-2-0-260128')
 
@@ -115,7 +115,8 @@ class VolcanoEngineVideoService(BaseVideoService):
 
 
 def get_video_service(model=None):
+    from flask import session
     if model is None:
-        from flask import session
         model = session.get('video_gen_model', None)
-    return VolcanoEngineVideoService(model=model)
+    api_key = session.get('ark_api_key') or None
+    return VolcanoEngineVideoService(model=model, api_key=api_key)

@@ -50,6 +50,59 @@
                     </li>
                 </ul>
                 <div class="navbar-nav align-items-center">
+                    <!-- API Key Config -->
+                    <div class="nav-item dropdown me-2">
+                        <a class="nav-link dropdown-toggle py-1 px-2 api-key-toggle" href="#" role="button"
+                           data-bs-toggle="dropdown" title="API Key 配置"
+                           onclick="event.stopPropagation();">
+                            <i class="bi bi-key"></i>
+                            <span class="model-label d-none d-lg-inline">Key</span>
+                            <span class="badge bg-{{ 'success' if (has_deepseek_key and has_ark_key) else 'danger' }} ms-1 api-key-dot"
+                                  style="width:8px;height:8px;display:inline-block;border-radius:50%;vertical-align:middle;"></span>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end p-2" style="min-width:300px;" onclick="event.stopPropagation();">
+                            <li class="px-2">
+                                <form id="apikeyForm" onsubmit="return false;">
+                                    <div class="mb-2">
+                                        <label class="form-label small mb-0 fw-bold">
+                                            <i class="bi bi-cpu"></i> DeepSeek API Key
+                                        </label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="password" class="form-control form-control-sm" id="deepseekKeyInput"
+                                                   placeholder="{{ '已配置 (隐藏)' if has_deepseek_key else 'sk-...' }}"
+                                                   style="font-size:12px;">
+                                            <button class="btn btn-outline-secondary btn-sm toggle-pw" type="button"
+                                                    data-target="deepseekKeyInput" title="显示/隐藏">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label class="form-label small mb-0 fw-bold">
+                                            <i class="bi bi-cloud"></i> 火山引擎 ARK API Key
+                                        </label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="password" class="form-control form-control-sm" id="arkKeyInput"
+                                                   placeholder="{{ '已配置 (隐藏)' if has_ark_key else '...' }}"
+                                                   style="font-size:12px;">
+                                            <button class="btn btn-outline-secondary btn-sm toggle-pw" type="button"
+                                                    data-target="arkKeyInput" title="显示/隐藏">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex gap-1">
+                                        <button type="button" class="btn btn-primary btn-sm w-100" id="saveApiKeysBtn">
+                                            <i class="bi bi-check-lg"></i> 保存
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm" id="clearApiKeysBtn" title="清除已保存的Key">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
                     <!-- Image Model Switcher -->
                     <div class="nav-item dropdown me-1">
                         <a class="nav-link dropdown-toggle py-1 px-2 model-switch-toggle" href="#" role="button"
@@ -126,6 +179,7 @@
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script>
     (function() {
+        // Model switching
         document.querySelectorAll('.model-option').forEach(el => {
             el.addEventListener('click', async function(e) {
                 e.preventDefault();
@@ -145,6 +199,83 @@
                     // ignore
                 }
             });
+        });
+
+        // API Key toggle password visibility
+        document.querySelectorAll('.toggle-pw').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const input = document.getElementById(this.dataset.target);
+                const icon = this.querySelector('i');
+                if (input.type === 'password') {
+                    input.type = 'text';
+                    icon.className = 'bi bi-eye-slash';
+                } else {
+                    input.type = 'password';
+                    icon.className = 'bi bi-eye';
+                }
+            });
+        });
+
+        // Save API Keys
+        document.getElementById('saveApiKeysBtn').addEventListener('click', async function() {
+            const deepseekKey = document.getElementById('deepseekKeyInput').value.trim();
+            const arkKey = document.getElementById('arkKeyInput').value.trim();
+            const btn = this;
+            const origHTML = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+            let saved = 0;
+            if (deepseekKey) {
+                try {
+                    const resp = await fetch('/switch-apikey', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({type: 'deepseek', api_key: deepseekKey})
+                    });
+                    const data = await resp.json();
+                    if (data.success) saved++;
+                } catch(e) {}
+            }
+            if (arkKey) {
+                try {
+                    const resp = await fetch('/switch-apikey', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({type: 'ark', api_key: arkKey})
+                    });
+                    const data = await resp.json();
+                    if (data.success) saved++;
+                } catch(e) {}
+            }
+
+            btn.innerHTML = saved > 0 ? '<i class="bi bi-check-lg"></i> 已保存' : origHTML;
+            if (saved > 0) setTimeout(() => location.reload(), 600);
+            else { btn.disabled = false; btn.innerHTML = origHTML; }
+        });
+
+        // Clear API Keys
+        document.getElementById('clearApiKeysBtn').addEventListener('click', async function() {
+            if (!confirm('确定清除已保存的 API Key 吗？将恢复使用 .env 中的配置。')) return;
+            try {
+                await fetch('/switch-apikey', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({type: 'deepseek', api_key: ''})
+                });
+                await fetch('/switch-apikey', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({type: 'ark', api_key: ''})
+                });
+            } catch(e) {}
+            location.reload();
+        });
+
+        // Prevent dropdown from closing when clicking inside
+        document.querySelector('.api-key-toggle').addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
         });
     })();
     </script>

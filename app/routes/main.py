@@ -41,3 +41,21 @@ def switch_model():
         return jsonify({'success': False, 'message': '无效的视频模型。'}), 400
 
     return jsonify({'success': False, 'message': '请指定模型类型。'}), 400
+
+
+@main_bp.route('/switch-apikey', methods=['POST'])
+@login_required
+def switch_apikey():
+    data = request.get_json()
+    key_type = data.get('type', '')
+    api_key = data.get('api_key', '').strip()
+
+    if key_type == 'deepseek':
+        session['deepseek_api_key'] = api_key
+        return jsonify({'success': True, 'type': 'deepseek'})
+
+    elif key_type == 'ark':
+        session['ark_api_key'] = api_key
+        return jsonify({'success': True, 'type': 'ark'})
+
+    return jsonify({'success': False, 'message': '请指定 API 类型。'}), 400

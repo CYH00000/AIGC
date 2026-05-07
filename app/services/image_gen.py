@@ -6,8 +6,8 @@ from app.services.base import BaseImageService
 
 
 class VolcanoEngineImageService(BaseImageService):
-    def __init__(self, model=None):
-        self.api_key = current_app.config.get('ARK_API_KEY', '')
+    def __init__(self, model=None, api_key=None):
+        self.api_key = api_key or current_app.config.get('ARK_API_KEY', '')
         self.base_url = current_app.config.get('IMAGE_GEN_BASE_URL', 'https://ark.cn-beijing.volces.com/api/v3')
         self.model = model or current_app.config.get('IMAGE_GEN_MODEL', 'doubao-seedream-4-5-251128')
 
@@ -56,7 +56,8 @@ def _placeholder_image(prompt: str) -> str:
 
 
 def get_image_service(model=None):
+    from flask import session
     if model is None:
-        from flask import session
         model = session.get('image_gen_model', None)
-    return VolcanoEngineImageService(model=model)
+    api_key = session.get('ark_api_key') or None
+    return VolcanoEngineImageService(model=model, api_key=api_key)

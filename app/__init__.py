@@ -194,6 +194,8 @@ def create_app(config_class=Config):
             'current_image_model': session.get('image_gen_model', app.config.get('IMAGE_GEN_MODEL', '')),
             'current_video_model': session.get('video_gen_model', app.config.get('VIDEO_GEN_MODEL', '')),
             'project_types_config': PROJECT_TYPES,
+            'has_deepseek_key': bool(session.get('deepseek_api_key') or app.config.get('DEEPSEEK_API_KEY', '')),
+            'has_ark_key': bool(session.get('ark_api_key') or app.config.get('ARK_API_KEY', '')),
         }
 
     @app.template_filter('parse_chapters')
